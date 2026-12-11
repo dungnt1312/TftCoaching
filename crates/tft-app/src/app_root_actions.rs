@@ -48,6 +48,10 @@ impl AppRoot {
         }
         // Prepared prompt: open the chat panel (like Ctrl+L) and send it as a user turn.
         if let NavTarget::AskAi(text) = target {
+            // No AI provider yet: every "Hỏi AI" button leads to Cài đặt › Trợ lý AI instead.
+            if !crate::ai_ready_gate::ai_ready(cx) {
+                return self.open_settings(crate::settings_view::SettingsSection::Ai, window, cx);
+            }
             if !self.prefs.chat_open {
                 self.prefs.chat_open = true;
                 self.save_prefs();

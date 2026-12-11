@@ -4,6 +4,7 @@
 // Release builds are a GUI app (no console window); debug builds keep the console for logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai_ready_gate;
 mod app_assets;
 mod app_header;
 mod app_navigation;

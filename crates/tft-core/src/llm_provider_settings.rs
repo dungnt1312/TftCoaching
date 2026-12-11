@@ -49,9 +49,11 @@ impl LlmSettings {
         }
     }
 
-    /// Base URL and model are filled in (the key may be empty for local servers).
+    /// The AI can be used: a model name and an http(s) Base URL with a host (the key may be empty
+    /// for local servers). Gates the chat panel and every "Hỏi AI" button.
     pub fn is_configured(&self) -> bool {
-        !self.base_url.trim().is_empty() && !self.model.trim().is_empty()
+        let url_ok = reqwest::Url::parse(self.base_url.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| !h.is_empty()));
+        url_ok && !self.model.trim().is_empty()
     }
 
     /// `{base_url}/chat/completions`, tolerating a trailing slash or a pasted full endpoint.
@@ -86,4 +88,28 @@ pub fn save_llm_settings(settings: &LlmSettings) -> Result<()> {
         owner_region: settings.owner_region.trim().to_uppercase(),
     };
     std::fs::write(settings_file(), serde_json::to_vec_pretty(&trimmed)?).context("không ghi được llm-settings.json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LlmSettings;
+
+    fn settings(base_url: &str, model: &str, api_key: &str) -> LlmSettings {
+        LlmSettings { base_url: base_url.into(), model: model.into(), api_key: api_key.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn configured_needs_an_http_url_and_a_model() {
+        assert!(settings("https://api.openai.com/v1", "gpt-4.1-mini", "k").is_configured());
+        // Local servers need no key.
+        assert!(settings("http://localhost:11434/v1", "llama3.1", "").is_configured());
+        assert!(settings("  https://openrouter.ai/api/v1  ", " m ", "").is_configured());
+        assert!(!LlmSettings::default().is_configured());
+        assert!(!settings("https://api.openai.com/v1", "   ", "k").is_configured());
+        assert!(!settings("   ", "m", "k").is_configured());
+        // Not a URL the chat could call.
+        assert!(!settings("api.openai.com/v1", "m", "k").is_configured());
+        assert!(!settings("ftp://example.com/v1", "m", "k").is_configured());
+        assert!(!settings("https://", "m", "k").is_configured());
+    }
 }

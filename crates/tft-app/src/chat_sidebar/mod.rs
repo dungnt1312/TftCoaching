@@ -81,6 +81,7 @@ pub struct ChatSidebar {
 impl ChatSidebar {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let llm = load_llm_settings();
+        crate::ai_ready_gate::set_ai_ready(llm.is_configured(), cx);
         let input = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(1, 8)

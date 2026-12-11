@@ -540,6 +540,11 @@ checkbox list with emblems that stays open while ticking, hidden in Double Up), 
   `NavTarget::Comp` (playbook modal); a click moves focus to the search box so keys work. Esc closes
   suggestions, then sort list, then data menu. Up/Down move the cursor. `focus_comp` (target of
   `NavTarget::CompOnPage`, "Xem trên trang Đội hình") clears hiding filters, selects and `scroll_to_item`s the row.
+- **AI lock** (`ai_ready_gate.rs`): GPUI global set by `ChatSidebar` from `LlmSettings::is_configured()` (http(s)
+  Base URL with a host + model; key optional) on load and on save. Unconfigured: the chat panel shows only an
+  empty state ("Cấu hình AI" -> Cài đặt › Trợ lý AI) over a disabled composer; every "Hỏi AI" button is dimmed
+  with the tooltip "Cần cấu hình AI trong Cài đặt", and `NavTarget::AskAi` opens the AI settings instead.
+  Saving valid settings unlocks everything without a restart.
 - **Hỏi AI**: `NavTarget::AskAi(comp_ask_ai_prompt(title, id))` -> chat opens and submits. The prompt names the
   default skill `huong-dan-doi-hinh` (`tft-core/src/default_agent_skills/`, seeded once via `DEFAULT_SKILLS`) and
   `get_comp_details` (arg `name`).

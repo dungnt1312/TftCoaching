@@ -147,6 +147,7 @@ impl PlayerScreen {
             .child(button_icon("sparkles", 15.))
             .child(ask_label)
             .on_click(cx.listener(move |this, _, _, cx| this.ask_ai_about_match(&d, cx)));
+        let ask = crate::ai_ready_gate::gate_ask_button(ask, cx);
         h_flex().flex_none().items_center().gap(px(2.)).child(summary).child(id_btn).child(web).child(div().w(px(6.))).child(ask)
     }
 }

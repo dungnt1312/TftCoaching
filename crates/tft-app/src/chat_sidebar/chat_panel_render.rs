@@ -1,4 +1,5 @@
-//! Chat panel layout: header (model, new chat, settings, close), the conversation (owner bubbles
+//! Chat panel layout: header (model, new chat, settings, close; only settings + close while the AI
+//! is not configured, see `chat_settings_form`), the conversation (owner bubbles
 //! with screenshot thumbnails, tool steps, markdown answers), example questions when empty, and
 //! the composer (attachments, auto-growing input, attach / send buttons).
 
@@ -39,16 +40,26 @@ fn thumbnail(image: &Arc<Image>) -> Div {
 impl ChatSidebar {
     fn render_header(&self, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
-        let model = if self.llm.is_configured() { self.llm.model.clone() } else { "chưa cấu hình".into() };
+        let configured = self.llm.is_configured();
         let tip = |text: &'static str| move |window: &mut Window, cx: &mut App| gpui_kit::component::tooltip::Tooltip::new(text).build(window, cx);
         h_flex()
             .flex_none()
             .items_center()
             .gap(px(6.))
             .child(button_icon("sparkles", 16.))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Trợ lý AI"))
-            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(text_size::micro())).text_color(tk.text_tertiary).child(model))
+            .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child("Trợ lý AI"))
             .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(text_size::micro()))
+                    .text_color(tk.text_tertiary)
+                    .when(configured, |d| d.child(self.llm.model.clone())),
+            )
+            .when(configured, |d| d.child(
                 ui_button("chat-new", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
                     .child(button_icon("plus", 15.))
                     .tooltip(tip("Cuộc trò chuyện mới"))
@@ -67,7 +78,7 @@ impl ChatSidebar {
                     .child(button_icon("file-text", 15.))
                     .tooltip(tip("Bộ nhớ & skills của AI"))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_view(PanelView::Memory, cx))),
-            )
+            ))
             .child(
                 ui_button("chat-settings", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
                     .child(button_icon("settings", 15.))
@@ -214,8 +225,9 @@ impl Render for ChatSidebar {
             .border_l_1()
             .border_color(tk.border)
             .child(self.render_header(cx))
-            .children(self.render_setup_notice(cx))
             .map(|d| match self.view {
+                // No provider yet: the whole panel is locked (empty state + disabled composer).
+                _ if !self.llm.is_configured() => d.child(self.render_locked_state(cx)).child(self.render_locked_composer(cx)),
                 PanelView::Chat => d.child(messages).child(self.render_composer(cx)),
                 PanelView::History => d.child(div().id("chat-history-list").flex_1().min_h_0().overflow_y_scrollbar().child(self.render_history_view(cx))),
                 PanelView::Memory => d.child(div().id("chat-memory-list").flex_1().min_h_0().overflow_y_scrollbar().child(self.render_memory_view(cx))),
