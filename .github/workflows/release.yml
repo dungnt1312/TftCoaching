@@ -33,6 +33,12 @@ jobs:
       - name: Build
         run: cargo build --release -p tft-app --locked
 
+      - name: Prefetch icons (seeds the cache on first start)
+        shell: pwsh
+        run: |
+          $env:TFT_CACHE_DIR = "$PWD/dist/prefetch"
+          cargo run --release --locked -p tft-core --example prefetch_icons
+
       - name: Package
         shell: pwsh
         run: |
@@ -40,6 +46,8 @@ jobs:
           $out = "dist/$name"
           New-Item -ItemType Directory -Force $out | Out-Null
           Copy-Item target/release/TftCoaching.exe $out/
+          Copy-Item -Recurse dist/prefetch/icons $out/icons
+          Remove-Item -ErrorAction SilentlyContinue $out/icons/missing.json
           Copy-Item -Recurse overwolf-bridge $out/overwolf-bridge
           New-Item -ItemType Directory -Force $out/ow-electron-bridge | Out-Null
           Copy-Item ow-electron-bridge/main.js, ow-electron-bridge/package.json, ow-electron-bridge/package-lock.json $out/ow-electron-bridge/

@@ -20,6 +20,7 @@ pub mod followed_players_store;
 pub mod gep_player_state;
 pub mod http_json_cache;
 pub mod icon_cache;
+pub mod icon_seed_bundle;
 pub mod item_allocation;
 pub mod item_detail_client;
 pub mod item_detail_raw;

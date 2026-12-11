@@ -195,30 +195,44 @@ impl AppRoot {
         let generation = self.icon_generation;
         cx.spawn_in(window, async move |this, cx| {
             let scan = wanted.clone();
-            let on_disk = cx.background_spawn(async move { scan.into_iter().filter(|(k, s)| icon_path(*k, s).exists()).collect::<HashSet<_>>() }).await;
+            let on_disk = cx
+                .background_spawn(async move {
+                    // Fresh install: icons shipped with the release are copied into the cache first.
+                    tft_core::icon_seed_bundle::seed_from_bundle(&scan);
+                    scan.into_iter().filter(|(k, s)| icon_path(*k, s).exists()).collect::<HashSet<_>>()
+                })
+                .await;
             let complete = on_disk.len() == wanted.len();
             this.update_in(cx, |root, window, cx| {
                 if root.icon_generation == generation {
-                    IconStore::set_available(on_disk, cx);
+                    IconStore::set_available(on_disk.clone(), cx);
                     window.refresh();
                 }
             })
             .ok();
             if !complete {
-                let all = wanted.clone();
-                let fetched = cx
-                    .background_spawn(async move {
-                        download_missing(&all);
-                        all.into_iter().filter(|(k, s)| icon_path(*k, s).exists()).collect::<HashSet<_>>()
-                    })
-                    .await;
-                this.update_in(cx, |root, window, cx| {
-                    if root.icon_generation == generation {
-                        IconStore::set_available(fetched, cx);
-                        window.refresh();
+                // Most visible first, refreshing after each group, so champions show within a
+                // second or two instead of after all ~650 icons.
+                for kind in [IconKind::Champion, IconKind::Item, IconKind::Trait, IconKind::Augment] {
+                    let group: Vec<_> = wanted.iter().filter(|(k, s)| *k == kind && !on_disk.contains(&(*k, s.clone()))).cloned().collect();
+                    if group.is_empty() {
+                        continue;
                     }
-                })
-                .ok();
+                    let all = wanted.clone();
+                    let fetched = cx
+                        .background_spawn(async move {
+                            download_missing(&group);
+                            all.into_iter().filter(|(k, s)| icon_path(*k, s).exists()).collect::<HashSet<_>>()
+                        })
+                        .await;
+                    this.update_in(cx, |root, window, cx| {
+                        if root.icon_generation == generation {
+                            IconStore::set_available(fetched, cx);
+                            window.refresh();
+                        }
+                    })
+                    .ok();
+                }
             }
             // Augment icons coloured by rarity (built once; needs the plain icons on disk).
             // ...and champion portraits cut to the board hexagon (see `champion_hex_portrait`).

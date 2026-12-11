@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 const CDN: &str = "https://cdn.metatft.com/cdn-cgi/image/width=64,height=64,format=auto/https://cdn.metatft.com/file/metatft";
-const DOWNLOAD_THREADS: usize = 8;
+const DOWNLOAD_THREADS: usize = 16;
 /// An icon the CDN answered "not found" for is not asked again for a week.
 const MISSING_RETRY_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 

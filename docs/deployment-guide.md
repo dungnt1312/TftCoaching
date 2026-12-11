@@ -57,7 +57,7 @@ Repo: GitHub `TftCoaching` (public). Workflows in `.github/workflows/`:
 
 - `ci.yml` — build + test on push to `main` and on PRs (windows-latest).
 - `release.yml` — on tag `vX.Y.Z`: checks tag == `Cargo.toml` version, tests, `cargo build --release`,
-  zips `TftCoaching.exe` + both bridges + README as `TftCoaching-vX.Y.Z-windows-x64.zip` (+ `.sha256`)
+  prefetches all meta icons (`tft-core/examples/prefetch_icons.rs`), zips `TftCoaching.exe` + `icons/` (copied into the cache on first start, so no letter placeholders) + both bridges + README as `TftCoaching-vX.Y.Z-windows-x64.zip` (+ `.sha256`)
   and publishes a GitHub Release with generated notes. Also runnable by hand (artifact only).
 
 Cut a release from a clean `main`:
