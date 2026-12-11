@@ -16,6 +16,7 @@ mod app_root_panel_resize;
 mod app_root_pinned;
 mod app_root_settings;
 mod app_screens;
+mod embedded_icon_seed;
 mod app_shortcuts;
 mod single_instance_guard;
 mod chat_sidebar;

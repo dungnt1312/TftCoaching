@@ -56,9 +56,33 @@ Try without a match: "Trong trận" → "Thử với bàn cờ mẫu".
 Repo: GitHub `TftCoaching` (public). Workflows in `.github/workflows/`:
 
 - `ci.yml` — build + test on push to `main` and on PRs (windows-latest).
-- `release.yml` — on tag `vX.Y.Z`: checks tag == `Cargo.toml` version, tests, `cargo build --release`,
-  prefetches all meta icons (`tft-core/examples/prefetch_icons.rs`), zips `TftCoaching.exe` + `icons/` (copied into the cache on first start, so no letter placeholders) + both bridges + README as `TftCoaching-vX.Y.Z-windows-x64.zip` (+ `.sha256`)
-  and publishes a GitHub Release with generated notes. Also runnable by hand (artifact only).
+- `release.yml` — on tag `vX.Y.Z`: checks tag == `Cargo.toml` version, tests, prefetches all meta
+  icons (`tft-core/examples/prefetch_icons.rs`), builds the release exe with those icons embedded,
+  and publishes a GitHub Release (generated notes) with:
+  - `TftCoaching-vX.Y.Z-portable.exe` — single file, icons embedded;
+  - `TftCoaching-vX.Y.Z-windows-x64.zip` — same exe + both bridges + README (no `icons/` folder:
+    the exe carries them);
+  - a `.sha256` for each. Also runnable by hand (workflow artifact only, no release).
+
+### Embedded icon seed
+
+- Build-time switch: `TFT_ICON_SEED_DIR=<absolute path of a prefetched icons folder>` makes
+  `crates/tft-app/build.rs` pack `champions|items|traits|augments/*.png` into
+  `$OUT_DIR/icon-seed.pack` and set `cfg(icon_seed)`; `embedded_icon_seed.rs` then
+  `include_bytes!`s it. Unset (normal/debug builds): nothing is embedded, nothing is required.
+- Pack = `TFTICON1` + per icon `u16 name len, "folder/stem.png", u32 data len, PNG bytes`,
+  uncompressed (PNGs are already compressed; zip measured 103% of raw). ~650 icons ≈ +2.4 MB.
+- First start (`tft_core::icon_seed_bundle::seed_from_bundle`, background): an `icons\` folder next
+  to the exe wins, then the embedded pack. Only icons of the current snapshot that the cache lacks
+  are written; existing files are never overwritten; odd names (unknown folder, `..`, separators)
+  and non-PNG data are skipped.
+- Try a portable build locally without touching the running app's `target\release`:
+
+  ```powershell
+  $env:TFT_CACHE_DIR = "$PWD\dist\prefetch"; cargo run --release -p tft-core --example prefetch_icons
+  $env:TFT_ICON_SEED_DIR = "$PWD\dist\prefetch\icons"; $env:CARGO_TARGET_DIR = "$PWD\target-portable"
+  cargo build --release -p tft-app
+  ```
 
 Cut a release from a clean `main`:
 

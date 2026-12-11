@@ -9,8 +9,14 @@ opponent data. Meta data comes from MetaTFT's public JSON, cached locally.
 
 ## Download
 
-Get the latest `TftCoaching-vX.Y.Z-windows-x64.zip` from
-[Releases](../../releases/latest), unzip, run `TftCoaching.exe`.
+From [Releases](../../releases/latest):
+
+- **`TftCoaching-vX.Y.Z-portable.exe`** — one file, just run it. Champion/item/trait/augment icons
+  are embedded, so the first start shows them at once (icons of a newer patch download as usual).
+- `TftCoaching-vX.Y.Z-windows-x64.zip` — the same exe plus the Overwolf bridges (live board) and
+  this README.
+
+Each asset has a `.sha256` next to it.
 Data and settings live in `%APPDATA%\TftCoaching` (an old `%APPDATA%\TftCompHelper` folder is moved
 there on first start).
 

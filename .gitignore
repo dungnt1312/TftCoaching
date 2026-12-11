@@ -2,6 +2,9 @@
 /target
 /target-*
 
+# Local release packaging tries (prefetched icons, portable exe)
+/dist/
+
 # Node
 node_modules/
 *.log

@@ -197,8 +197,8 @@ impl AppRoot {
             let scan = wanted.clone();
             let on_disk = cx
                 .background_spawn(async move {
-                    // Fresh install: icons shipped with the release are copied into the cache first.
-                    tft_core::icon_seed_bundle::seed_from_bundle(&scan);
+                    // Fresh install: icons shipped with the release (folder or embedded pack) seed the cache first.
+                    tft_core::icon_seed_bundle::seed_from_bundle(&scan, crate::embedded_icon_seed::ICON_SEED_PACK);
                     scan.into_iter().filter(|(k, s)| icon_path(*k, s).exists()).collect::<HashSet<_>>()
                 })
                 .await;
