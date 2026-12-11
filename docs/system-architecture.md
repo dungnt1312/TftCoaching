@@ -510,7 +510,8 @@ checkbox list with emblems that stays open while ticking, hidden in Double Up), 
 - **Row** (`comp_row.rs`, `comp_row_parts.rs`, `comp_row_units.rs`): tier-coloured bar + badge, title + trend,
   levelling chip, difficulty chip, lock count; trait badges over units; stat columns; MetaTFT-style icon actions at the
   top right: copy share code + import into Xếp đội hình (`comp_row_board_actions.rs`, board from
-  `tft_core::team_planner_comp_board::comp_board`: row order, 3★/2★, carry items), ask AI
+  `tft_core::team_planner_comp_board::comp_board`: hexes of "Bố Trí Đội Hình" (`board_layout`, details
+  loaded first if missing), else row order; 3★/2★, carry items), ask AI
   (`ask_ai_prompt.rs`), pin; chevron › at the bottom right on one-line rows. `selected` = keyboard cursor / last opened (accent border). List width
   is measured by a `canvas` (`area_width`) for one-line vs two-line rows.
 - **Detail tabs** (shown in the "Triển khai" modal): underline-style tab strip (`detail_tabs.rs`, labels as MetaTFT VN,

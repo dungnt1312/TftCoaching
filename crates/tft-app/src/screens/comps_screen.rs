@@ -70,6 +70,8 @@ pub struct CompsScreen {
     row_layouts: Vec<comps::comp_row_units::RowLayout>,
     /// Comp whose share code was just copied from its row (check-mark feedback).
     copied_comp: Option<String>,
+    /// Comp whose details are being loaded for "Nhập vào Xếp đội hình".
+    importing_comp: Option<String>,
     /// Indices into `snapshot.comps`: filtered + sorted.
     view: Vec<usize>,
     /// Loaded details by comp id (in memory for the session; the disk cache covers restarts).
@@ -153,6 +155,7 @@ impl CompsScreen {
             search_index: Vec::new(),
             row_layouts: Vec::new(),
             copied_comp: None,
+            importing_comp: None,
             view: Vec::new(),
             details: HashMap::new(),
             detail_state: HashMap::new(),
