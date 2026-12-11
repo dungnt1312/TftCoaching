@@ -111,6 +111,11 @@ impl RankSet {
         RankSet(Rank::ALL.into_iter().filter(|r| *r != Rank::Unknown && *r >= floor).fold(0, |m, r| m | r.bit()))
     }
 
+    /// Just this rank.
+    pub fn only(rank: Rank) -> RankSet {
+        RankSet(rank.bit())
+    }
+
     pub fn all() -> RankSet {
         RankSet(Rank::ALL.into_iter().fold(0, |m, r| m | r.bit()))
     }
@@ -148,8 +153,8 @@ impl RankSet {
         let count = self.ranks().count();
         match self.floor() {
             Some(Rank::Iron) => "Mọi rank".into(),
-            Some(Rank::Challenger) => Rank::Challenger.label().into(),
-            Some(floor) if !self.contains(Rank::Unknown) => format!("{}+", floor.label()),
+            Some(Rank::Challenger) if count == 1 => Rank::Challenger.label().into(),
+            Some(floor) if floor != Rank::Challenger && !self.contains(Rank::Unknown) => format!("{}+", floor.label()),
             _ if count == 1 => self.ranks().next().map(Rank::label).unwrap_or_default().into(),
             _ => format!("{count} rank"),
         }

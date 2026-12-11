@@ -72,6 +72,13 @@ Built, wired, tests green; not yet checked visually in the running app (owner wa
 - **Khám phá "Phân tích thêm"**: +1 Tộc hệ / Server / Rank splits (one fetched at a time, ×popularity vs overall); AI tool arg `breakdown`.
 - Not yet (MetaTFT has them): Levels breakdown, Place Change column, unit item-count filter, exclusions.
 
+## Done 2026-12-11 — comps data filters like MetaTFT
+
+- Patch filter fixed (`patch=19.1&b_patch=b`; before, `patch=19.1b` was ignored = always current data).
+- Rank = checkbox list of any ranks (incl. unknown) with emblems + game counts; Số ngày 1-7; counts on every choice.
+- "Tình huống" = MetaTFT's Situational rule (augment-named or emblem comps), not "pick rate < 30% of mean".
+- Double Up sends no rank. No snapshot format bump (keeps saved filter + previous-patch baseline): old caches load, old rank floors convert, the new "Tình huống" flags arrive with the next refresh.
+
 ## Backlog (ideas, not scheduled)
 
 4. **Own stats** — covered by the Player page + AI chat analysis.

@@ -147,5 +147,7 @@ mod tests {
         assert_eq!(one.toggled(Rank::Challenger), one, "the last rank cannot be removed");
         assert_eq!(one.toggled(Rank::Gold).toggled(Rank::Challenger).label(), "Vàng");
         assert_eq!(RankSet::all().param().split(',').count(), 11);
+        assert_eq!(one.toggled(Rank::Unknown).label(), "2 rank", "Challenger + unknown is not just Challenger");
+        assert_eq!(RankSet::only(Rank::Unknown).label(), "Chưa rõ");
     }
 }

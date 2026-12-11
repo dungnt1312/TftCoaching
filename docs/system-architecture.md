@@ -65,14 +65,16 @@ cache when its shape changes. Only the Overwolf TFT game id (28164) is a constan
 | `matches*.metatft.com/<MATCH_ID>.json` (profile `match_data_url`) | one match's lobby (on click) |
 | `cdn.metatft.com/…/file/metatft/{champions,items,traits,augments}/<stem>.png` | icons (64px) |
 
-`<filter>` = `queue=<1100|1160>&patch=<current|19.1b>&days=<1|3|7>&rank=<list>` (`meta_stats_filter.rs`:
-`Queue {Ranked=1100, DoubleUp=1160}`, `PatchChoice {Current, Specific(String)}`, both `serde(default)` so old
-caches load without a `SNAPSHOT_FORMAT_VERSION` bump; `StatsFilter` is `Clone`, not `Copy`). Probed: `queue=1160`
-returns real Double Up data (own `comps_data?queue=1160` too); `patch=<name>` is ACCEPTED but, for patches whose data
-is outside the 7-day window, MetaTFT answers with the same numbers as `current` (e.g. `19.0`, `18.5`, `19.1b` all
-equal current within live drift) — so the patch picker mostly relabels. Counts + patch names come from
-`tft-stat-api/games?days=7` (`metatft_games_summary.rs`; rows per day/server/rank/queue/patch; Ranked total matches
-MetaTFT's header number; b-patches = rows with a non-empty b-version, noise < 100k games dropped).
+`<filter>` = `queue=<1100|1160>&patch=current|patch=19.1&b_patch=b&days=<1-7>&rank=<list>` (`meta_stats_filter.rs`,
+matches MetaTFT's `Comps-*` code): a picked patch goes out as `patch=<version>&b_patch=<letter>` (`PatchChoice::query_part`;
+`patch=19.1b` is silently IGNORED by the API = current data, the old bug that made the patch picker do nothing).
+`rank` = any subset of `RANKUNKNOWN, IRON … CHALLENGER` (`meta_stats_rank_set.rs`: `Rank`, bitset `RankSet`, API names sorted
+alphabetically like MetaTFT; serialized as a list, the old single floor value "Platinum"/"All"… still deserializes).
+Double Up sends no `rank` (MetaTFT does the same). `Queue`/`PatchChoice` are `serde(default)`; `StatsFilter` is `Clone`.
+Counts + patch names come from `tft-stat-api/games?days=7` (`metatft_games_summary.rs`; rows per day/server/rank/queue/patch
+kept as `GameRow`s; `count(GamesQuery)` gives the number next to every menu choice: patches over 7 days, days for the
+chosen patch, ranks for patch + days — within live drift of MetaTFT's menus; b-patches = rows with a non-empty b-version,
+noise < 100k games dropped). Previous-set patches (MetaTFT lists e.g. 18.7 with `tft_set=TFTSet18`) are not offered.
 Icon stems: champion/item = lowercased id, trait/augment = lowercased lookup `icon` field.
 
 ## Khám phá / Explorer (`metatft_explorer_{query,result,client}.rs`, `screens/explorer_screen.rs` + `screens/explorer/*`)
@@ -492,7 +494,10 @@ hình" loads the board + emblems into the builder. Dev: `TFT_SMEECH_PINS=Lucian,
 
 One full-width list of fixed-height rows; a row opens the comp's "Triển khai" modal (see Comp detail). Layout (top to bottom): header (`page_header.rs`: "Đội hình mạnh nhất", "Cập
 nhật" / "Trận phân tích" box) -> one filter row (`filter_toolbar.rs`: "Bộ lọc ▾ (n)", data dropdowns
-**Chế độ · Patch · Số ngày · Rank** (`data_filter_row.rs`), "Tình huống" toggle, "N đội hình", "Sắp xếp: Hạng TB ▾"
+**Chế độ · Patch · Số ngày · Rank** (`data_filter_row.rs`; every choice shows its game count, Số ngày 1-7, Rank = MetaTFT's
+checkbox list with emblems that stays open while ticking, hidden in Double Up), "Tình huống" toggle (MetaTFT's
+"Situational": comps whose name holds an augment, e.g. `DA_Sett19_HeroAugment`, or that hold an emblem on >= 50% of boards —
+`meta_snapshot_builder::is_situational`; clusters with `max(centroid) < 1` are never listed), "N đội hình", "Sắp xếp: Hạng TB ▾"
 + ↑/↓ direction chip, "Lọc đội hình" search) -> optional filter panel + slim "Đang lọc:" chips
 (`quick_filter_panel.rs`) -> list area.
 - **Shared data filter**: the dropdowns edit the SAME global `StatsFilter` as the shell chip

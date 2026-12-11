@@ -143,8 +143,7 @@ impl CompsScreen {
             DataMenu::Rank => Rank::ALL
                 .into_iter()
                 .map(|r| {
-                    let one = tft_core::meta_stats_filter::RankSet::from_floor(Rank::Challenger).toggled(r).toggled(Rank::Challenger);
-                    let one = if r == Rank::Challenger { tft_core::meta_stats_filter::RankSet::from_floor(Rank::Challenger) } else { one };
+                    let one = tft_core::meta_stats_filter::RankSet::only(r);
                     MenuItem {
                         label: r.label().to_string(),
                         count: self.games_for(GamesQuery { patch: Some(&patch), days: Some(f.days), ranks: Some(one), ..Default::default() }),
