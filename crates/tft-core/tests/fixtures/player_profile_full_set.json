@@ -1,0 +1,490 @@
+{
+ "summoner": {
+  "riot_id": "toi se tro lai#2311",
+  "summoner_level": 115
+ },
+ "ranked": {
+  "num_games": 165,
+  "rating_text": "CHALLENGER I 774 LP",
+  "rating_numeric": 3574,
+  "peak_rating": "CHALLENGER I 794 LP",
+  "peak_rating_numeric": 3594,
+  "timestamp": "2026-12-10T08:34:11.996611"
+ },
+ "rating_history": {
+  "TFTSet18": {
+   "1100": {
+    "num_games": 681,
+    "rating_text": "CHALLENGER I 1163 LP",
+    "rating_numeric": 3963,
+    "peak_rating": "CHALLENGER I 1663 LP",
+    "peak_rating_numeric": 4463,
+    "timestamp": "2026-12-01T17:06:51.169278"
+   }
+  },
+  "TFTSet9_2": {
+   "1100": {
+    "num_games": 187,
+    "rating_text": "CHALLENGER I 1064 LP",
+    "rating_numeric": 3864,
+    "peak_rating": "CHALLENGER I 1112 LP",
+    "peak_rating_numeric": 3912,
+    "timestamp": "2023-11-18T11:24:08.162401"
+   }
+  },
+  "TFTSet10": {
+   "1100": {
+    "num_games": 668,
+    "rating_text": "CHALLENGER I 1612 LP",
+    "rating_numeric": 4412,
+    "peak_rating": "CHALLENGER I 1783 LP",
+    "peak_rating_numeric": 4583,
+    "timestamp": "2024-03-18T18:23:43.026993"
+   }
+  },
+  "TFTSet19": {
+   "1100": {
+    "num_games": 165,
+    "rating_text": "CHALLENGER I 774 LP",
+    "rating_numeric": 3574
+   }
+  }
+ },
+ "ranked_season_stats": {
+  "1100": {
+   "total": 165,
+   "placements": [
+    44,
+    34,
+    15,
+    11,
+    18,
+    16,
+    16,
+    11
+   ]
+  }
+ },
+ "server_rank": {
+  "rank": 1,
+  "total": 853451
+ },
+ "matches": [
+  {
+   "placement": 2,
+   "match_timestamp": 1796890820952,
+   "queue_id": 1100,
+   "tft_set": "TFTSet19",
+   "avg_rating": "GRANDMASTER I 443 LP",
+   "patch": "19.1",
+   "game_duration": 2252,
+   "summary": {
+    "level": 8,
+    "last_round": 38,
+    "units": [
+     {
+      "character_id": "DA_Qiyana19",
+      "tier": 3,
+      "itemNames": [
+       "DA_EdgeOfNightRadiant",
+       "DA_LastWhisper",
+       "DA_Deathblade"
+      ]
+     },
+     {
+      "character_id": "DA_Gragas19",
+      "tier": 3,
+      "itemNames": [
+       "DA_Crownguard",
+       "DA_GargoyleStoneplate",
+       "DA_SpiritVisage"
+      ]
+     },
+     {
+      "character_id": "DA_Evelynn19",
+      "tier": 3,
+      "itemNames": [
+       "DA_GiantSlayer",
+       "DA_NashorsTooth",
+       "DA_JeweledGauntlet"
+      ]
+     },
+     {
+      "character_id": "DA_Kennen19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_KSante19",
+      "tier": 3,
+      "itemNames": [
+       "DA_GargoyleStoneplate",
+       "DA_Evenshroud"
+      ]
+     },
+     {
+      "character_id": "DA_Ekko19",
+      "tier": 3,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Pyke19",
+      "tier": 2,
+      "itemNames": [
+       "DA_Component_RecurveBow"
+      ]
+     },
+     {
+      "character_id": "DA_Aurora19",
+      "tier": 1,
+      "itemNames": [
+       "DA_SpearOfShojin",
+       "DA_Morellonomicon",
+       "DA_VoidStaff"
+      ]
+     }
+    ],
+    "traits": [
+     "DA_Renegade19_3",
+     "DA_Bodyguard19_1",
+     "DA_Juggernaut19_1",
+     "DA_Heartsteel19_1",
+     "DA_KDA19_2",
+     "DA_TrueDamage19_1"
+    ],
+    "player_rating": "CHALLENGER I 739 LP",
+    "player_rating_numeric": 3539
+   }
+  },
+  {
+   "placement": 5,
+   "match_timestamp": 1796888435626,
+   "queue_id": 1100,
+   "tft_set": "TFTSet19",
+   "avg_rating": "GRANDMASTER I 301 LP",
+   "patch": "19.1",
+   "game_duration": 1996,
+   "summary": {
+    "level": 9,
+    "last_round": 30,
+    "units": [
+     {
+      "character_id": "DA_Renekton19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Ashe19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Zac19",
+      "tier": 2,
+      "itemNames": [
+       "DA_SpiritVisage",
+       "DA_GargoyleStoneplate_Radiant",
+       "DA_Crownguard"
+      ]
+     },
+     {
+      "character_id": "DA_Pyke19",
+      "tier": 2,
+      "itemNames": [
+       "DA_SunfireCape",
+       "DA_ProtectorsVow",
+       "DA_Frontman19_Emblem"
+      ]
+     },
+     {
+      "character_id": "DA_Graves19",
+      "tier": 2,
+      "itemNames": [
+       "DA_Quicksilver",
+       "DA_LastWhisper",
+       "DA_Swiftstriker19_Emblem"
+      ]
+     },
+     {
+      "character_id": "DA_Syndra19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Taliyah19",
+      "tier": 1,
+      "itemNames": [
+       "DA_Renegade19_Emblem",
+       "DA_JeweledGauntlet",
+       "DA_VoidStaff"
+      ]
+     },
+     {
+      "character_id": "DA_Taric19",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_19_Ahri",
+      "tier": 1,
+      "itemNames": []
+     }
+    ],
+    "traits": [
+     "DA_Renegade19_2",
+     "DA_Frontman19_1",
+     "DA_Choreographer19_1",
+     "DA_Juggernaut19_1",
+     "DA_OceanSong19_3",
+     "DA_Swiftstriker19_1"
+    ],
+    "player_rating": "CHALLENGER I 752 LP",
+    "player_rating_numeric": 3552
+   }
+  },
+  {
+   "placement": 3,
+   "match_timestamp": 1796886260966,
+   "queue_id": 1100,
+   "tft_set": "TFTSet19",
+   "avg_rating": "MASTER I 221 LP",
+   "patch": "19.1",
+   "game_duration": 2305,
+   "summary": {
+    "level": 8,
+    "last_round": 34,
+    "units": [
+     {
+      "character_id": "DA_Qiyana19",
+      "tier": 3,
+      "itemNames": [
+       "DA_HandOfJustice",
+       "DA_SteraksGage",
+       "DA_Deathblade"
+      ]
+     },
+     {
+      "character_id": "DA_Kennen19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Gragas19",
+      "tier": 3,
+      "itemNames": [
+       "DA_GargoyleStoneplate",
+       "DA_SpiritVisage",
+       "DA_WarmogsArmor"
+      ]
+     },
+     {
+      "character_id": "DA_KSante19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Evelynn19",
+      "tier": 3,
+      "itemNames": [
+       "DA_SpearOfShojin",
+       "DA_VoidStaff",
+       "DA_RabadonsDeathcap"
+      ]
+     },
+     {
+      "character_id": "DA_Ekko19",
+      "tier": 2,
+      "itemNames": [
+       "DA_SunfireCape"
+      ]
+     },
+     {
+      "character_id": "DA_Graves19",
+      "tier": 2,
+      "itemNames": [
+       "DA_HandOfJustice",
+       "DA_LastWhisper",
+       "DA_GiantSlayer"
+      ]
+     },
+     {
+      "character_id": "DA_Aurora19",
+      "tier": 2,
+      "itemNames": []
+     }
+    ],
+    "traits": [
+     "DA_Renegade19_3",
+     "DA_Bodyguard19_1",
+     "DA_Juggernaut19_1",
+     "DA_Heartsteel19_1",
+     "DA_KDA19_2",
+     "DA_TrueDamage19_1"
+    ],
+    "player_rating": "CHALLENGER I 738 LP",
+    "player_rating_numeric": 3538
+   }
+  },
+  {
+   "placement": 8,
+   "match_timestamp": 1796848181760,
+   "queue_id": 1100,
+   "tft_set": "TFTSet19",
+   "avg_rating": "GRANDMASTER I 290 LP",
+   "patch": "19.1",
+   "game_duration": 2109,
+   "summary": {
+    "level": 8,
+    "last_round": 26,
+    "units": [
+     {
+      "character_id": "DA_Taric19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Ashe19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Illaoi19",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Zac19",
+      "tier": 1,
+      "itemNames": [
+       "DA_SpiritVisage",
+       "DA_GargoyleStoneplate",
+       "DA_DragonsClaw"
+      ]
+     },
+     {
+      "character_id": "DA_Taliyah19",
+      "tier": 1,
+      "itemNames": [
+       "DA_Morellonomicon"
+      ]
+     },
+     {
+      "character_id": "DA_Graves19",
+      "tier": 1,
+      "itemNames": [
+       "DA_HextechGunblade",
+       "DA_SteraksGage",
+       "DA_Deathblade"
+      ]
+     },
+     {
+      "character_id": "DA_Renekton19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Yuumi19",
+      "tier": 1,
+      "itemNames": [
+       "DA_Oceansong19_Emblem",
+       "DA_JeweledGauntlet",
+       "DA_StrikersFlail"
+      ]
+     }
+    ],
+    "traits": [
+     "DA_Frontman19_1",
+     "DA_Encore19_1",
+     "DA_Juggernaut19_1",
+     "DA_Illbeats19_1",
+     "DA_OceanSong19_3"
+    ],
+    "player_rating": "CHALLENGER I 794 LP",
+    "player_rating_numeric": 3594
+   }
+  },
+  {
+   "placement": 1,
+   "match_timestamp": 1796845753530,
+   "queue_id": 1100,
+   "tft_set": "TFTSet19",
+   "avg_rating": "GRANDMASTER I 253 LP",
+   "patch": "19.1",
+   "game_duration": 2151,
+   "summary": {
+    "level": 8,
+    "last_round": 35,
+    "units": [
+     {
+      "character_id": "DA_Nasus19",
+      "tier": 3,
+      "itemNames": [
+       "DA_Artifact_LightshieldCrest",
+       "DA_IonicSpark",
+       "DA_GargoyleStoneplate"
+      ]
+     },
+     {
+      "character_id": "DA_Jax19",
+      "tier": 3,
+      "itemNames": [
+       "DA_TitansResolve_Radiant",
+       "DA_Bloodthirster",
+       "DA_SpearOfShojin"
+      ]
+     },
+     {
+      "character_id": "DA_Kennen19",
+      "tier": 3,
+      "itemNames": [
+       "DA_IonicSpark",
+       "DA_Component_ChainVest"
+      ]
+     },
+     {
+      "character_id": "DA_Seraphine19_Indie",
+      "tier": 3,
+      "itemNames": [
+       "DA_SpearOfShojin",
+       "DA_RabadonsDeathcap",
+       "DA_JeweledGauntlet"
+      ]
+     },
+     {
+      "character_id": "DA_KSante19",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Vi19",
+      "tier": 2,
+      "itemNames": [
+       "DA_EdgeOfNight",
+       "DA_HandOfJustice",
+       "DA_Morellonomicon"
+      ]
+     },
+     {
+      "character_id": "DA_Leona19",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "DA_Lillia19",
+      "tier": 2,
+      "itemNames": []
+     }
+    ],
+    "traits": [
+     "DA_Bodyguard19_3",
+     "DA_EDM19_1",
+     "DA_Heartsteel19_1",
+     "DA_KDA19_1",
+     "DA_Seraphine19_SuperstarTrait_1"
+    ],
+    "player_rating": "CHALLENGER I 747 LP",
+    "player_rating_numeric": 3547
+   }
+  }
+ ]
+}

@@ -1,0 +1,138 @@
+//! Search history of the Player page ("Gần đây" dropdown under the search box): the last Riot IDs
+//! whose profile loaded, most recent first, kept in `player-search-history.json` of the cache dir.
+//! Only (region, Riot ID in MetaTFT's spelling, last view time) is stored. Loading is lenient: a
+//! missing / corrupt file is an empty list and a bad entry never loses the others.
+
+use crate::followed_players_store::FollowedPlayer;
+use crate::meta_cache_store::cache_dir;
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+/// Entries kept (oldest dropped first).
+pub const MAX_HISTORY: usize = 20;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchHistoryEntry {
+    /// MetaTFT's upper-case platform ("VN2").
+    pub region: String,
+    pub riot_id: String,
+    pub last_viewed_ms: u64,
+}
+
+impl SearchHistoryEntry {
+    /// Case-insensitive identity (same rule as followed players).
+    fn key(&self) -> String {
+        FollowedPlayer::new(&self.region, &self.riot_id).key()
+    }
+}
+
+/// Moves / inserts `(region, riot_id)` at the front (newest first, deduped case-insensitively,
+/// capped at `MAX_HISTORY`). Blank Riot IDs are ignored.
+pub fn record_view(list: &mut Vec<SearchHistoryEntry>, region: &str, riot_id: &str, now_ms: u64) {
+    let riot_id = riot_id.trim();
+    if riot_id.is_empty() {
+        return;
+    }
+    let entry = SearchHistoryEntry { region: region.trim().to_uppercase(), riot_id: riot_id.to_string(), last_viewed_ms: now_ms };
+    let key = entry.key();
+    list.retain(|e| e.key() != key);
+    list.insert(0, entry);
+    list.truncate(MAX_HISTORY);
+}
+
+/// Removes one entry; returns whether it existed.
+pub fn remove_entry(list: &mut Vec<SearchHistoryEntry>, region: &str, riot_id: &str) -> bool {
+    let key = FollowedPlayer::new(region, riot_id).key();
+    let before = list.len();
+    list.retain(|e| e.key() != key);
+    list.len() != before
+}
+
+/// Parses the saved JSON leniently: skips invalid / blank / duplicate entries, newest first.
+pub fn parse_history(text: &str) -> Vec<SearchHistoryEntry> {
+    let saved: Vec<serde_json::Value> = serde_json::from_str(text).unwrap_or_default();
+    let mut out: Vec<SearchHistoryEntry> = saved.into_iter().filter_map(|v| serde_json::from_value::<SearchHistoryEntry>(v).ok()).filter(|e| !e.riot_id.trim().is_empty()).collect();
+    out.sort_by(|a, b| b.last_viewed_ms.cmp(&a.last_viewed_ms));
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|e| seen.insert(e.key()));
+    out.truncate(MAX_HISTORY);
+    out
+}
+
+fn store_file() -> std::path::PathBuf {
+    cache_dir().join("player-search-history.json")
+}
+
+pub fn load_history() -> Vec<SearchHistoryEntry> {
+    std::fs::read_to_string(store_file()).map(|t| parse_history(&t)).unwrap_or_default()
+}
+
+pub fn save_history(list: &[SearchHistoryEntry]) -> Result<()> {
+    let dir = cache_dir();
+    std::fs::create_dir_all(&dir).with_context(|| format!("không tạo được {}", dir.display()))?;
+    std::fs::write(store_file(), serde_json::to_vec(list)?).context("không ghi được player-search-history.json")
+}
+
+/// Loads, records `(region, riot_id)` as just viewed, saves; returns the new list.
+pub fn record_search(region: &str, riot_id: &str, now_ms: u64) -> Result<Vec<SearchHistoryEntry>> {
+    let mut list = load_history();
+    record_view(&mut list, region, riot_id, now_ms);
+    save_history(&list)?;
+    Ok(list)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_moves_to_front_and_dedupes_case_insensitively() {
+        let mut list = Vec::new();
+        record_view(&mut list, "vn2", "Alpha#VN2", 1);
+        record_view(&mut list, "VN2", "Beta#1", 2);
+        record_view(&mut list, "VN2", " alpha#vn2 ", 3);
+        let ids: Vec<_> = list.iter().map(|e| e.riot_id.as_str()).collect();
+        assert_eq!(ids, ["alpha#vn2", "Beta#1"]);
+        assert_eq!(list[0].region, "VN2");
+        assert_eq!(list[0].last_viewed_ms, 3);
+    }
+
+    #[test]
+    fn same_name_on_other_region_is_distinct() {
+        let mut list = Vec::new();
+        record_view(&mut list, "VN2", "A#1", 1);
+        record_view(&mut list, "KR", "A#1", 2);
+        assert_eq!(list.len(), 2);
+    }
+
+    #[test]
+    fn capped_and_blank_ignored() {
+        let mut list = Vec::new();
+        for i in 0..30u64 {
+            record_view(&mut list, "VN2", &format!("P{i}#1"), i);
+        }
+        record_view(&mut list, "VN2", "  ", 99);
+        assert_eq!(list.len(), MAX_HISTORY);
+        assert_eq!(list[0].riot_id, "P29#1");
+    }
+
+    #[test]
+    fn remove_one_entry() {
+        let mut list = Vec::new();
+        record_view(&mut list, "VN2", "A#1", 1);
+        record_view(&mut list, "VN2", "B#1", 2);
+        assert!(remove_entry(&mut list, "vn2", "a#1"));
+        assert!(!remove_entry(&mut list, "vn2", "a#1"));
+        assert_eq!(list.len(), 1);
+    }
+
+    #[test]
+    fn lenient_parse_skips_bad_entries() {
+        let json = r#"[{"region":"VN2","riot_id":"A#1","last_viewed_ms":5},{"nope":1},{"region":"VN2","riot_id":"a#1","last_viewed_ms":9},{"region":"KR","riot_id":" ","last_viewed_ms":1}]"#;
+        let list = parse_history(json);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].last_viewed_ms, 9);
+        assert!(parse_history("garbage").is_empty());
+        assert!(parse_history("{}").is_empty());
+    }
+}

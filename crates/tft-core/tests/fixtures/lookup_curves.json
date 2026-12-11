@@ -1,0 +1,40 @@
+{
+  "units": [],
+  "traits": [
+    {"apiName": "DA_Bodyguard19", "name": "Vệ Sĩ",
+     "desc": "Khi còn ít nhất 1 tướng Vệ Sĩ sống sót, đội của bạn nhận <TFTCurveTable row=\"NonBodyguardDefenses\" column=\"1\"/> Giáp và Kháng Phép.",
+     "icon": "T_TraitIcon_19_Bodyguard", "type": "class",
+     "effects": [
+       {"minUnits": 2, "maxUnits": 3, "style": 1, "desc": "(2) <TFTCurveTable row=\"TooltipBodyguardExtraDefenses\" column=\"1\" icon=\"icon.Armor, icon.MR\"/>", "variables": {}},
+       {"minUnits": 4, "maxUnits": 5, "style": 3, "desc": "(4) <TFTCurveTable row=\"TooltipBodyguardExtraDefenses\" column=\"2\" icon=\"icon.Armor, icon.MR\"/>", "variables": {}},
+       {"minUnits": 6, "maxUnits": 1000, "style": 4, "desc": "(6) <TFTCurveTable row=\"TooltipBodyguardExtraDefenses\" column=\"3\" icon=\"icon.Armor, icon.MR\"/>", "variables": {}}
+     ],
+     "curveValues": {"NonBodyguardDefenses": [[0, 0], [1, 15], [3, 15]], "TooltipBodyguardExtraDefenses": [[0, 0], [1, 22], [2, 55], [3, 105]]}},
+    {"apiName": "DA_Arcanist19", "name": "Pháp Sư", "desc": "Đội của bạn nhận Sức Mạnh Phép Thuật.", "icon": "T_TraitIcon_19_Arcanist", "type": "class",
+     "effects": [
+       {"minUnits": 2, "desc": "(2) <TFTCurveTable row=\"NonArcanistAP\" column=\"1\" format=\"percent\" icon=\"Icon.AP\"/>, <TFTCurveTable row=\"ArcanistAP\" column=\"1\" format=\"percent\" icon=\"Icon.AP\"/> cho Pháp Sư"},
+       {"minUnits": 4, "desc": null},
+       {"minUnits": 6, "desc": "(6) Triệu hồi Thần Tượng."}
+     ],
+     "curveValues": {"NonArcanistAP": [[0, 0], [1, 0.12], [2, 0.18], [3, 0.3]], "ArcanistAP": [[0, 0], [3, 0.75]]}},
+    {"apiName": "DA_Solo19", "name": "Quái Vật Solo",
+     "desc": "Đánh cắp <TFTCurveTable row=\"UniqueTrait_StatSteal\" format=\"p\"/> Sức Mạnh Công Kích. <TFTCurveTable row=\"Missing\" column=\"6\"{Set19.Unit.X.Dim6}/>",
+     "icon": "T_TraitIcon_19_OneMonsterBand", "type": "unique",
+     "effects": [{"minUnits": 1, "maxUnits": 300, "style": 6, "variables": {}}],
+     "curveValues": {"UniqueTrait_StatSteal": [[1, 0.05], [3, 0.3]]}}
+  ],
+  "items": [
+    {"apiName": "DA_ChaliceOfPower", "name": "Cốc Sức Mạnh",
+     "desc": "Ban <TFTCurveTable row=\"AllyAP\" format=\"percent\"/> Sức Mạnh Phép Thuật và <TFTCurveTable row=\"AllyMana\"/> Hồi Năng Lượng trong <TFTCurveTable row=\"AllyHexes\"/> ô.",
+     "composition": [], "tags": [],
+     "curveValues": {"AllyAP": [[1, 0.25]], "AllyMana": [[1, 1]], "AllyHexes": [[1, 2]]}},
+    {"apiName": "DA_Zeke", "name": "Tụ Bão Zeke",
+     "desc": "Tăng <TFTCurveTable row=\"AllyAS\" format=\"percentMinusOne\"/> Tốc Độ Đánh, giảm <TFTCurveTable row=\"Red\" format=\"invertedPercent\"/> sát thương.",
+     "composition": [], "tags": [], "curveTable": {"AllyAS": [[1, 1.33]], "Red": [[1, 0.95]]}}
+  ],
+  "augments": [
+    {"apiName": "DA_AdvancedLoan", "name": "Vay Tạm Ứng", "desc": "Nhận <TFTCurveTable row=\"GoldInstantBasic\"/> Vàng.\r\n\r\n<Rules>Nâng cấp</> bị giảm.",
+     "icon": "T_AugmentIcon_AdvancedLoan", "rarity": "Gold",
+     "curveValues": {"GoldInstantBasic": [[1, 24]]}, "curveTable": {"GoldInstantBasic": [[1, 24]]}}
+  ]
+}

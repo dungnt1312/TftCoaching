@@ -1,0 +1,17 @@
+# Build output
+/target
+/target-*
+
+# Node
+node_modules/
+*.log
+
+# Local agent working files (plans, reports, agent memory)
+/plans/
+/.claude/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

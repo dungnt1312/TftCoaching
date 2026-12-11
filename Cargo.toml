@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["crates/tft-core", "crates/tft-app"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+
+[profile.dev]
+# Deps optimized so GPUI renders smoothly in debug builds.
+[profile.dev.package."*"]
+opt-level = 2

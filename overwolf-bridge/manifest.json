@@ -1,0 +1,24 @@
+{
+  "manifest_version": 1,
+  "type": "WebApp",
+  "meta": {
+    "name": "TftCoaching Bridge",
+    "author": "personal",
+    "version": "0.1.0",
+    "minimum-overwolf-version": "0.200.0",
+    "description": "Forwards the local player's own TFT board (Overwolf GEP) to the TftCoaching desktop app on 127.0.0.1. Personal use.",
+    "icon": "icon.png",
+    "icon_gray": "icon-gray.png",
+    "launcher_icon": "icon.ico"
+  },
+  "permissions": ["GameInfo"],
+  "data": {
+    "game_targeting": { "type": "dedicated", "game_ids": [28164] },
+    "game_events": [28164],
+    "launch_events": [{ "event": "GameLaunch", "event_data": { "game_ids": [28164] }, "start_minimized": true }],
+    "start_window": "background",
+    "windows": {
+      "background": { "file": "background.html", "is_background_page": true }
+    }
+  }
+}

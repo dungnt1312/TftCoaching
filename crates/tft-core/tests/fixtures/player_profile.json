@@ -1,0 +1,433 @@
+{
+ "summoner": {
+  "riot_id": "toi se tro lai#2311",
+  "summoner_level": 115,
+  "profile_icon_id": 1625
+ },
+ "ranked": {
+  "num_games": 647,
+  "rating_text": "MASTER I 0 LP",
+  "rating_numeric": 2800,
+  "peak_rating": "CHALLENGER I 1899 LP",
+  "peak_rating_numeric": 4699,
+  "timestamp": "2026-08-18T01:34:57.800"
+ },
+ "matches": [
+  {
+   "placement": 7,
+   "riot_match_id": "VN2_1524835719",
+   "match_timestamp": 1785594630844,
+   "queue_id": 1090,
+   "rating_queue_id": 1100,
+   "tft_set": "TFTSet17",
+   "avg_rating": "GRANDMASTER I 632 LP",
+   "avg_rating_numeric": 3432,
+   "patch": "16.15",
+   "game_duration": 1962,
+   "summary": {
+    "level": 9,
+    "last_round": 30,
+    "units": [
+     {
+      "character_id": "TFT17_Nasus",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Gwen",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Pantheon",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Ornn",
+      "tier": 1,
+      "itemNames": [
+       "TFT17_Item_AnimaSquadEmblemItem"
+      ]
+     },
+     {
+      "character_id": "TFT17_Nami",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_JeweledGauntlet",
+       "TFT_Item_MadredsBloodrazor",
+       "TFT_Item_SpearOfShojin"
+      ]
+     },
+     {
+      "character_id": "TFT17_Riven",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_ThiefsGloves",
+       "TFT_Item_ArchangelsStaff",
+       "TFT_Item_HextechGunblade"
+      ]
+     },
+     {
+      "character_id": "TFT17_TahmKench",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_BrambleVest",
+       "TFT_Item_GargoyleStoneplate",
+       "TFT_Item_RedBuff"
+      ]
+     },
+     {
+      "character_id": "TFT17_Blitzcrank",
+      "tier": 1,
+      "itemNames": [
+       "TFT_Item_MadredsBloodrazor",
+       "TFT_Item_StatikkShiv",
+       "TFT17_Item_HPTankEmblemItem"
+      ]
+     },
+     {
+      "character_id": "TFT17_Shen",
+      "tier": 1,
+      "itemNames": [
+       "TFT_Item_SpectralGauntlet",
+       "TFT17_Item_SummonTraitEmblemItem",
+       "TFT_Item_FrozenHeart"
+      ]
+     }
+    ],
+    "traits": [
+     "TFT17_APTrait_1",
+     "TFT17_AssassinTrait_1",
+     "TFT17_BlitzcrankUniqueTrait_1",
+     "TFT17_HPTank_1",
+     "TFT17_ResistTank_1",
+     "TFT17_ShenUniqueTrait_1",
+     "TFT17_ShieldTank_1",
+     "TFT17_SpaceGroove_3",
+     "TFT17_TahmKenchUniqueTrait_1",
+     "TFT17_Timebreaker_2"
+    ],
+    "player_rating": "MASTER I 1651 LP"
+   }
+  },
+  {
+   "placement": 7,
+   "riot_match_id": "VN2_1524820663",
+   "match_timestamp": 1785592565946,
+   "queue_id": 1090,
+   "rating_queue_id": 1100,
+   "tft_set": "TFTSet17",
+   "avg_rating": "GRANDMASTER I 632 LP",
+   "avg_rating_numeric": 3432,
+   "patch": "16.15",
+   "game_duration": 452,
+   "summary": {
+    "level": 4,
+    "last_round": 9,
+    "units": [
+     {
+      "character_id": "TFT17_Poppy",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Poppy",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Veigar",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_StatikkShiv",
+       "TFT_Item_SparringGloves"
+      ]
+     },
+     {
+      "character_id": "TFT17_Lissandra",
+      "tier": 2,
+      "itemNames": []
+     }
+    ],
+    "traits": [
+     "TFT17_APTrait_1"
+    ],
+    "player_rating": "MASTER I 1651 LP"
+   }
+  },
+  {
+   "placement": 5,
+   "riot_match_id": "VN2_1524775723",
+   "match_timestamp": 1785591960546,
+   "queue_id": 1090,
+   "rating_queue_id": 1100,
+   "tft_set": "TFTSet17",
+   "avg_rating": "GRANDMASTER I 632 LP",
+   "avg_rating_numeric": 3432,
+   "patch": "16.15",
+   "game_duration": 1925,
+   "summary": {
+    "level": 8,
+    "last_round": 28,
+    "units": [
+     {
+      "character_id": "TFT17_Teemo",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Nasus",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Gwen",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Pantheon",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Ornn",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_RedBuff"
+      ]
+     },
+     {
+      "character_id": "TFT17_Nami",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_JeweledGauntlet",
+       "TFT_Item_SpearOfShojin",
+       "TFT_Item_Artifact_Dawncore"
+      ]
+     },
+     {
+      "character_id": "TFT17_Riven",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_MadredsBloodrazor",
+       "TFT_Item_PowerGauntlet",
+       "TFT17_EkkoOffering_AnomalyItem"
+      ]
+     },
+     {
+      "character_id": "TFT17_TahmKench",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_GargoyleStoneplate",
+       "TFT_Item_Artifact_LightshieldCrest",
+       "TFT_Item_IonicSpark"
+      ]
+     }
+    ],
+    "traits": [
+     "TFT17_APTrait_1",
+     "TFT17_AssassinTrait_1",
+     "TFT17_HPTank_1",
+     "TFT17_SpaceGroove_3",
+     "TFT17_TahmKenchUniqueTrait_1",
+     "TFT17_Timebreaker_1"
+    ],
+    "player_rating": "MASTER I 1651 LP"
+   }
+  },
+  {
+   "placement": 1,
+   "riot_match_id": "VN2_1524707230",
+   "match_timestamp": 1785588277486,
+   "queue_id": 1090,
+   "rating_queue_id": 1100,
+   "tft_set": "TFTSet17",
+   "avg_rating": "GRANDMASTER I 950 LP",
+   "avg_rating_numeric": 3750,
+   "patch": "16.15",
+   "game_duration": 2049,
+   "summary": {
+    "level": 10,
+    "last_round": 35,
+    "units": [
+     {
+      "character_id": "TFT17_Teemo",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Nasus",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Gwen",
+      "tier": 2,
+      "itemNames": [
+       "TFT17_Item_ASTraitEmblemItem"
+      ]
+     },
+     {
+      "character_id": "TFT17_Pantheon",
+      "tier": 2,
+      "itemNames": [
+       "TFT17_Item_AnimaSquadEmblemItem"
+      ]
+     },
+     {
+      "character_id": "TFT17_Ornn",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Nami",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_Leviathan",
+       "TFT_Item_JeweledGauntlet",
+       "TFT_Item_Leviathan"
+      ]
+     },
+     {
+      "character_id": "TFT17_Riven",
+      "tier": 2,
+      "itemNames": [
+       "TFT17_Item_SpaceGrooveEmblemItem",
+       "TFT_Item_UnstableConcoction",
+       "TFT_Item_PowerGauntlet"
+      ]
+     },
+     {
+      "character_id": "TFT17_TahmKench",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_GargoyleStoneplate",
+       "TFT_Item_GargoyleStoneplate",
+       "TFT_Item_Redemption"
+      ]
+     },
+     {
+      "character_id": "TFT17_Blitzcrank",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_Morellonomicon",
+       "TFT_Item_StatikkShiv",
+       "TFT_Item_RabadonsDeathcap"
+      ]
+     },
+     {
+      "character_id": "TFT17_Shen",
+      "tier": 1,
+      "itemNames": []
+     }
+    ],
+    "traits": [
+     "TFT17_APTrait_1",
+     "TFT17_AssassinTrait_1",
+     "TFT17_BlitzcrankUniqueTrait_1",
+     "TFT17_HPTank_1",
+     "TFT17_ResistTank_1",
+     "TFT17_ShenUniqueTrait_1",
+     "TFT17_ShieldTank_1",
+     "TFT17_SpaceGroove_4",
+     "TFT17_TahmKenchUniqueTrait_1",
+     "TFT17_Timebreaker_2"
+    ],
+    "player_rating": "MASTER I 1651 LP"
+   }
+  },
+  {
+   "placement": 7,
+   "riot_match_id": "VN2_1524665806",
+   "match_timestamp": 1785586137370,
+   "queue_id": 1090,
+   "rating_queue_id": 1100,
+   "tft_set": "TFTSet17",
+   "avg_rating": null,
+   "avg_rating_numeric": 3750,
+   "patch": null,
+   "game_duration": 1921,
+   "summary": {
+    "level": 9,
+    "last_round": 27,
+    "units": [
+     {
+      "character_id": "TFT17_Nasus",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Gwen",
+      "tier": 1,
+      "itemNames": [
+       "TFT17_AnimaSquadItem_Tier0_LeakyPrototype",
+       "TFT_Item_RapidFireCannon",
+       "TFT17_AnimaSquadItem_Tier0_SparkingPrototype"
+      ]
+     },
+     {
+      "character_id": "TFT17_Pantheon",
+      "tier": 2,
+      "itemNames": [
+       "TFT17_AnimaSquadItem_Tier0_ClunkyPrototype"
+      ]
+     },
+     {
+      "character_id": "TFT17_Samira",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Ornn",
+      "tier": 2,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Rammus",
+      "tier": 1,
+      "itemNames": []
+     },
+     {
+      "character_id": "TFT17_Nami",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_MadredsBloodrazor",
+       "TFT_Item_SpearOfShojin",
+       "TFT_Item_RabadonsDeathcap"
+      ]
+     },
+     {
+      "character_id": "TFT17_Riven",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_Artifact_Mittens",
+       "TFT_Item_Quicksilver",
+       "TFT_Item_Bloodthirster"
+      ]
+     },
+     {
+      "character_id": "TFT17_TahmKench",
+      "tier": 2,
+      "itemNames": [
+       "TFT_Item_FrozenHeart",
+       "TFT_Item_IonicSpark",
+       "TFT_Item_WarmogsArmor"
+      ]
+     }
+    ],
+    "traits": [
+     "TFT17_APTrait_1",
+     "TFT17_AssassinTrait_1",
+     "TFT17_HPTank_1",
+     "TFT17_ResistTank_1",
+     "TFT17_SpaceGroove_3",
+     "TFT17_TahmKenchUniqueTrait_1",
+     "TFT17_Timebreaker_1"
+    ],
+    "player_rating": "MASTER I 1651 LP"
+   }
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+  "roles": { "DA_Role_AttackAssassin": "Sát Thủ Vật Lý" },
+  "units": [
+    {
+      "apiName": "DA_AkaliKDA19", "assetNames": ["DA_AkaliKDA19"], "name": "Akali", "cost": 5,
+      "role": "DA_Role_AttackAssassin",
+      "stats": { "critChance": 0.25, "range": 1, "initialMana": 0, "mana": 45, "armor": 60, "attackSpeed": 0.85, "hp": 1200, "magicResist": 60, "damage": 60 },
+      "curveValues": { "VunerablePercent": [[1, 20]], "ADDamage": [[1, 70], [2, 105], [3, 5000], [4, 10000]] },
+      "ability": {
+        "name": "Sk8er Gurl",
+        "desc": "Gây <TFTAttribute style=\"colorPhysical\" icon=\"icon.AD, icon.AP\" attributeID=\"TFTCalculationAttributes.PhysicalDamageCalc1\"/> sát thương. Kẻ địch chịu <Keyword>Tổn Thương</> <TFTCurveTable row=\"VunerablePercent\"/>%.\r\n\r\nSau lần thứ 3 gây <TFTAttribute style=\"bright\" attributeId=\"TFTCalculationAttributes.PhysicalDamageCalc3\"/> {Set19.Unit.Akali.Tooltip.Dim3}.\r\n\r\n<Rules>Tổn Thương: Tăng Sát Thương Gánh Chịu</>",
+        "variables": [],
+        "attributeValues": {
+          "TFTCalculationAttributes.PhysicalDamageCalc1": [80, 120, 5999, 12000],
+          "TFTCalculationAttributes.PhysicalDamageCalc3": [260, 390, 750, 1125]
+        },
+        "footer": [
+          { "desc": "Sát Thương: <TFTCurveTable row=\"ADDamage\" style=\"Bright\"/> <Bright>(</><img id=\"Icon.AD\"/><Bright>)</>", "show": true, "curveValues": { "ADDamage": [[1, 70], [2, 105], [3, 5000], [4, 10000]] } },
+          { "desc": "Ẩn <img id=\"Icon.AP\"/>", "show": false }
+        ]
+      }
+    },
+    { "apiName": "DA_Bare19", "name": "Bare", "cost": 1, "stats": null, "ability": null }
+  ],
+  "items": [
+    {
+      "apiName": "DA_Bloodthirster", "name": "Khát Máu", "desc": "x",
+      "statLine": "<TFTCurveTable row=\"BaseAD\" icon=\"icon.AD\" format=\"percent\" type=\"stat\"/> <TFTCurveTable row=\"BaseMagicResist\" icon=\"icon.MR\" type=\"stat\"/> <TFTCurveTable row=\"Missing\" icon=\"icon.AP\" type=\"stat\"/>",
+      "composition": ["DA_Component_BFSword", "DA_Component_NegatronCloak"],
+      "curveValues": { "BaseAD": [[1, 0.15]], "BaseMagicResist": [[1, 20]] }
+    }
+  ]
+}

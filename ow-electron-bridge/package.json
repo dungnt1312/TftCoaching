@@ -1,0 +1,17 @@
+{
+  "name": "tftcoaching-bridge",
+  "version": "0.1.0",
+  "description": "Forwards the local player's own TFT board (Overwolf GEP via ow-electron) to TftCoaching on 127.0.0.1. Personal use.",
+  "author": "personal",
+  "private": true,
+  "main": "main.js",
+  "overwolf": {
+    "packages": ["gep"]
+  },
+  "scripts": {
+    "start": "ow-electron ."
+  },
+  "devDependencies": {
+    "@overwolf/ow-electron": "44.11.3"
+  }
+}

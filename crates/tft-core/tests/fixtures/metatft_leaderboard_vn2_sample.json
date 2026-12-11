@@ -1,0 +1,85 @@
+{
+ "meta": {
+  "total": 1000,
+  "offset": 0,
+  "limit": 1000
+ },
+ "data": [
+  {
+   "player_id": "138586095",
+   "summoner_region": "vn2",
+   "riot_id": "toi se tro lai#2311",
+   "rating": "CHALLENGER I 1020 LP",
+   "rating_numeric": 3820,
+   "num_played": 172,
+   "rank": 1,
+   "stats": {
+    "num_played": 172,
+    "place_sum": 599,
+    "wins": 48
+   }
+  },
+  {
+   "player_id": "565581424",
+   "summoner_region": "vn2",
+   "riot_id": "SSC KnifeLemon#ducvu",
+   "rating": "CHALLENGER I 738 LP",
+   "rating_numeric": 3538,
+   "num_played": 124,
+   "rank": 2,
+   "stats": {
+    "num_played": 124,
+    "place_sum": 433,
+    "wins": 32
+   }
+  },
+  {
+   "player_id": "205459969",
+   "summoner_region": "vn2",
+   "riot_id": "MochiMochi#2212",
+   "rating": "GRANDMASTER I 166 LP",
+   "rating_numeric": 2966,
+   "num_played": 161,
+   "rank": 101,
+   "stats": {
+    "num_played": 160,
+    "place_sum": 634,
+    "wins": 38
+   }
+  },
+  {
+   "player_id": "328591931",
+   "summoner_region": "vn2",
+   "riot_id": "SSC Flower1#GNTĐ",
+   "rating": "MASTER I 78 LP",
+   "rating_numeric": 2878,
+   "num_played": 163,
+   "rank": 201,
+   "stats": {
+    "num_played": 163,
+    "place_sum": 670,
+    "wins": 25
+   }
+  },
+  {
+   "player_id": "141069642",
+   "summoner_region": "vn2",
+   "riot_id": "anh chàng thờ ơ#vt1",
+   "rating": "DIAMOND III 85 LP",
+   "rating_numeric": 2585,
+   "num_played": 181,
+   "rank": 1000,
+   "stats": {
+    "num_played": 181,
+    "place_sum": 777,
+    "wins": 36
+   }
+  },
+  {
+   "summoner_region": "vn2",
+   "riot_id": "",
+   "rating": "MASTER I 0 LP",
+   "rank": 9
+  }
+ ]
+}

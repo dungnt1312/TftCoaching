@@ -1,0 +1,63 @@
+# Release: push a tag `vX.Y.Z` (scripts/release.ps1 does it) -> test, build the Windows exe,
+# zip it with the Overwolf bridges and publish a GitHub Release with generated notes.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check tag matches Cargo version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
+          if ("v$ver" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} != Cargo.toml version $ver" }
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build
+        run: cargo build --release -p tft-app --locked
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "TftCoaching-${{ github.ref_name }}-windows-x64"
+          $out = "dist/$name"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item target/release/TftCoaching.exe $out/
+          Copy-Item -Recurse overwolf-bridge $out/overwolf-bridge
+          New-Item -ItemType Directory -Force $out/ow-electron-bridge | Out-Null
+          Copy-Item ow-electron-bridge/main.js, ow-electron-bridge/package.json, ow-electron-bridge/package-lock.json $out/ow-electron-bridge/
+          Copy-Item README.md $out/
+          Compress-Archive -Path "$out/*" -DestinationPath "dist/$name.zip"
+          (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash + "  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TftCoaching-windows
+          path: dist/*.zip*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/*.zip.sha256
+          generate_release_notes: true
