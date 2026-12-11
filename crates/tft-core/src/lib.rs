@@ -2,6 +2,8 @@
 //! Overwolf GEP, the comp suggester, team builder and player profiles. No UI here.
 
 pub mod agent_memory_store;
+pub mod app_update_check;
+pub mod app_update_install;
 pub mod augment_icon_tint;
 pub mod champion_hex_portrait;
 pub mod augment_related_comps;

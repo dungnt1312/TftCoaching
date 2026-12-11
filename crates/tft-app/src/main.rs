@@ -16,6 +16,7 @@ mod app_root_panel_resize;
 mod app_root_pinned;
 mod app_root_settings;
 mod app_screens;
+mod app_update_ui;
 mod embedded_icon_seed;
 mod app_shortcuts;
 mod single_instance_guard;
@@ -55,6 +56,10 @@ use gpui_kit::*;
 
 fn main() {
     single_instance_guard::ensure_single_instance();
+    // After a self-update: the previous exe (`<exe>.old`) is no longer running, remove it.
+    if let Ok(exe) = std::env::current_exe() {
+        tft_core::app_update_install::cleanup_after_update(&exe);
+    }
     let bridge_rx = gep_bridge_server::start();
     gpui_kit::application().with_assets(app_assets::AppAssets).run(move |cx| {
         gpui_kit::init(cx);

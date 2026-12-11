@@ -16,6 +16,8 @@ impl AppRoot {
             SettingsEvent::Close => root.close_settings(window, cx),
             SettingsEvent::SetDark(dark) => root.set_dark(*dark, window, cx),
             SettingsEvent::SetFontScale(scale) => root.set_font_scale(*scale, window, cx),
+            SettingsEvent::SetAutoUpdate(on) => root.set_auto_update(*on),
+            SettingsEvent::CheckUpdateNow => root.start_update_check(true, cx),
             SettingsEvent::Saved(settings) => {
                 let settings = settings.clone();
                 root.screens.chat.update(cx, |chat, cx| chat.apply_settings(settings, cx));

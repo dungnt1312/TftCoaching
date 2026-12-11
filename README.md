@@ -17,6 +17,12 @@ From [Releases](../../releases/latest):
   this README.
 
 Each asset has a `.sha256` next to it.
+
+**Updates:** the app checks GitHub for a newer release when it starts (at most every 6 hours) and
+shows a banner "Có bản vX.Y.Z" — *Cập nhật* downloads the portable exe, checks its SHA-256,
+replaces the running exe and restarts. Cài đặt → Dữ liệu → Cập nhật turns the automatic check
+off or checks now. The exe's folder must be writable (not `Program Files`).
+
 Data and settings live in `%APPDATA%\TftCoaching` (an old `%APPDATA%\TftCompHelper` folder is moved
 there on first start).
 

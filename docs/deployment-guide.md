@@ -64,6 +64,30 @@ Repo: GitHub `TftCoaching` (public). Workflows in `.github/workflows/`:
     the exe carries them);
   - a `.sha256` for each. Also runnable by hand (workflow artifact only, no release).
 
+### Self-update (in the app)
+
+Needs every release to carry `TftCoaching-vX.Y.Z-portable.exe` + `.sha256` (release.yml does).
+
+- **Check** (`tft_core::app_update_check`): at start, in the background, at most once per 6 h
+  (`update-state.json` in the data folder: `auto_check`, `last_check_ms`, `dismissed_version`).
+  `GET api.github.com/repos/dungnt1312/TftCoaching/releases/latest`, User-Agent
+  `TftCoaching-updater`, no token; tag vs `CARGO_PKG_VERSION` by semver (`v` optional). Offline /
+  rate limit (60 req/h per IP) → silently skipped. Debug builds never check on their own.
+- **Banner** (`tft-app/src/app_update_ui.rs`): "Có bản vX.Y.Z" + Cập nhật, Ghi chú phát hành
+  (`html_url`), ✕ = never announce that version again (a manual check still shows it).
+- **Install** (`tft_core::app_update_install`): download to `<exe>.new` next to the running exe
+  (progress on the banner), SHA-256 must match the `.sha256` asset, rename running exe →
+  `<exe>.old`, `.new` → the exe path (failure → old exe put back), start the new exe with
+  `TFT_UPDATED_FROM=<old pid>` and quit. The new exe waits (≤ 30 s) for the single-instance mutex
+  instead of exiting, and deletes `<exe>.old` / a stray `<exe>.new` on start. If starting it fails,
+  `roll_back` restores the old exe and the banner shows the error with "Thử lại".
+- **Settings**: Cài đặt → Dữ liệu → Cập nhật: "Tự kiểm tra bản cập nhật" (default on) and
+  "Kiểm tra ngay" (shows the result inline).
+- Tests: `tft-core/tests/app_update_check.rs` (semver, asset pick, timing; plus an `#[ignore]`d live
+  GitHub check: `cargo test -p tft-core --test app_update_check -- --ignored`) and
+  `app_update_install.rs` (SHA-256, download from a local server incl. hash mismatch, swap /
+  roll-back / cleanup in temp folders).
+
 ### Embedded icon seed
 
 - Build-time switch: `TFT_ICON_SEED_DIR=<absolute path of a prefetched icons folder>` makes

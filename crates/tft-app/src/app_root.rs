@@ -58,6 +58,8 @@ pub struct AppRoot {
     pub(crate) settings_open: bool,
     /// "Xếp đội hình" modal shown (`app_root_builder_modal`).
     pub(crate) builder_open: bool,
+    /// Self-update check / banner / download (`app_update_ui`).
+    pub(crate) update: crate::app_update_ui::AppUpdate,
 }
 
 impl AppRoot {
@@ -101,7 +103,9 @@ impl AppRoot {
             settings,
             settings_open: false,
             builder_open: std::env::var("TFT_OPEN_BUILDER").is_ok_and(|v| v == "1"), // dev aid (screenshots)
+            update: Default::default(),
         };
+        root.start_update_check(false, cx);
         if root.pinned {
             crate::window_behavior::set_always_on_top(window, true);
         }
@@ -428,6 +432,7 @@ impl Render for AppRoot {
             // Relative, so lines grow with the font-size setting.
             .line_height(relative(1.38))
             .child(self.render_header(window, cx))
+            .children(self.render_update_banner(cx))
             .child(
                 h_flex().flex_1().min_h_0().child(sidebar).child(
                     v_flex()

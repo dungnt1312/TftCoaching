@@ -15,14 +15,30 @@ pub fn ensure_single_instance() {
     if std::env::var_os("TFT_CACHE_DIR").is_some() {
         return;
     }
-    // The handle is deliberately leaked: the mutex must live as long as the process.
-    let created = unsafe { CreateMutexW(None, false, w!("Local\\TftCoaching.SingleInstance")) };
-    let already_running = created.is_ok() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
-    if already_running {
-        focus_running_instance();
-        std::process::exit(0);
+    // Started by the self-updater: the old instance is quitting, so wait for it to release the
+    // mutex (closing our handle each try, else the mutex never goes away) instead of exiting.
+    let wait_for_old = std::env::var_os(UPDATED_FROM_ENV).is_some();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        // The handle is deliberately leaked once acquired: the mutex must live as long as the process.
+        let created = unsafe { CreateMutexW(None, false, w!("Local\\TftCoaching.SingleInstance")) };
+        let already_running = created.is_ok() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+        if !already_running {
+            return;
+        }
+        if !wait_for_old || std::time::Instant::now() >= deadline {
+            focus_running_instance();
+            std::process::exit(0);
+        }
+        if let Ok(handle) = created {
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(handle) };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
     }
 }
+
+/// Set by the self-updater on the new exe it starts (value: the old process id, for logs).
+pub const UPDATED_FROM_ENV: &str = "TFT_UPDATED_FROM";
 
 #[cfg(not(windows))]
 pub fn ensure_single_instance() {}

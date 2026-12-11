@@ -71,6 +71,10 @@ pub enum SettingsEvent {
     SetFontScale(f32),
     /// Saved account / AI settings (the chat panel reloads them).
     Saved(LlmSettings),
+    /// Dữ liệu > "Tự kiểm tra bản cập nhật".
+    SetAutoUpdate(bool),
+    /// Dữ liệu > "Kiểm tra ngay" (the result comes back through `set_update_note`).
+    CheckUpdateNow,
 }
 
 impl EventEmitter<SettingsEvent> for SettingsView {}
@@ -88,6 +92,10 @@ pub struct SettingsView {
     key_input: Entity<InputState>,
     /// Result of the last save: (text, ok).
     note: Option<(SharedString, bool)>,
+    /// "Tự kiểm tra bản cập nhật" (mirror of `UpdateState::auto_check`).
+    auto_update: bool,
+    /// Result of the last "Kiểm tra ngay": (text, ok).
+    update_note: Option<(SharedString, bool)>,
 }
 
 impl SettingsView {
@@ -104,6 +112,8 @@ impl SettingsView {
             model_input: new_search_input("gpt-4.1 / claude-sonnet-5-5 / deepseek-chat ...", window, cx),
             key_input,
             note: None,
+            auto_update: true,
+            update_note: None,
         }
     }
 
@@ -119,7 +129,15 @@ impl SettingsView {
         self.dark = dark;
         self.font_scale = font_scale;
         self.note = None;
+        self.auto_update = tft_core::app_update_check::UpdateState::load().auto_check;
+        self.update_note = None;
         window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// Shows the outcome of "Kiểm tra ngay" (`None` while checking).
+    pub fn set_update_note(&mut self, note: Option<(SharedString, bool)>, cx: &mut Context<Self>) {
+        self.update_note = note;
         cx.notify();
     }
 

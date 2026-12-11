@@ -173,5 +173,33 @@ impl SettingsView {
                     .child(ui_button("settings-open-data", ButtonVariant::Secondary, ButtonSize::Md, false, false, cx).child(button_icon("folder", 14.)).child("Mở thư mục").on_click(move |_, _, cx| cx.open_with_system(&dir))),
                 cx,
             ))
+            .child(self.update_row(cx))
+    }
+
+    /// Phiên bản + "Tự kiểm tra bản cập nhật" + "Kiểm tra ngay" (see `app_update_ui`).
+    fn update_row(&self, cx: &mut Context<Self>) -> Div {
+        let tk = tokens(cx);
+        let auto = gpui_kit::component::checkbox::Checkbox::new("settings-auto-update").label("Tự kiểm tra bản cập nhật").checked(self.auto_update).on_click(cx.listener(|this, checked: &bool, _, cx| {
+            this.auto_update = *checked;
+            cx.emit(SettingsEvent::SetAutoUpdate(*checked));
+            cx.notify();
+        }));
+        let check = ui_button("settings-check-update", ButtonVariant::Secondary, ButtonSize::Md, false, false, cx).child(button_icon("refresh", 14.)).child("Kiểm tra ngay").on_click(cx.listener(|this, _, _, cx| {
+            this.update_note = Some(("Đang kiểm tra…".into(), true));
+            cx.emit(SettingsEvent::CheckUpdateNow);
+            cx.notify();
+        }));
+        setting_row(
+            "Cập nhật",
+            Some(concat!("Đang dùng v", env!("CARGO_PKG_VERSION"), ". Khi mở app, tối đa 6 giờ một lần, app hỏi GitHub có bản mới không.")),
+            v_flex()
+                .gap(px(8.))
+                .items_start()
+                .child(auto)
+                .child(h_flex().gap(px(10.)).items_center().child(check).children(self.update_note.clone().map(|(text, ok)| {
+                    div().text_size(px(text_size::caption())).text_color(if ok { tk.text_secondary } else { tk.danger }).child(text)
+                }))),
+            cx,
+        )
     }
 }
