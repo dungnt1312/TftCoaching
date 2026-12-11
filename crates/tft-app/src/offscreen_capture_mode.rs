@@ -29,15 +29,20 @@ fn capture_size() -> (i32, i32) {
 /// `WM_SIZE` would be dropped and the UI would render at the old size.
 #[cfg(windows)]
 pub fn show_offscreen(window: &Window) {
+    show_offscreen_sized(window, Some(capture_size()));
+}
+
+/// Same for a secondary window (the pinned mini window): `None` keeps its own size.
+#[cfg(windows)]
+pub fn show_offscreen_sized(window: &Window, size: Option<(i32, i32)>) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
     let RawWindowHandle::Win32(raw) = handle.as_raw() else { return };
     let hwnd_bits = raw.hwnd.get();
-    let (width, height) = capture_size();
     std::thread::spawn(move || {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
-            GWL_EXSTYLE, GetSystemMetrics, GetWindowLongPtrW, HWND_BOTTOM, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+            GWL_EXSTYLE, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, SWP_NOSIZE, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_SHOWWINDOW,
             SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         };
         std::thread::sleep(std::time::Duration::from_millis(300));
@@ -47,13 +52,20 @@ pub fn show_offscreen(window: &Window) {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let ex = (ex & !(WS_EX_APPWINDOW.0 as isize)) | (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) as isize;
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+            let mut rect = windows::Win32::Foundation::RECT::default();
+            let _ = GetWindowRect(hwnd, &mut rect);
+            let (width, height) = size.unwrap_or((rect.right - rect.left, rect.bottom - rect.top));
+            let keep_size = if size.is_none() { SWP_NOSIZE } else { Default::default() };
             // Entirely left of the virtual desktop (all monitors), so nothing ever appears on screen.
             let x = GetSystemMetrics(SM_XVIRTUALSCREEN) - width - 200;
             let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-            let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW | keep_size);
         }
     });
 }
 
 #[cfg(not(windows))]
 pub fn show_offscreen(_window: &Window) {}
+
+#[cfg(not(windows))]
+pub fn show_offscreen_sized(_window: &Window, _size: Option<(i32, i32)>) {}

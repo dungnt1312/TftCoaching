@@ -6,6 +6,10 @@
 mod pinned_comp_card;
 #[path = "pinned_comps/pinned_window_controller.rs"]
 mod pinned_window_controller;
+#[path = "pinned_comps/pinned_window_fit_height.rs"]
+mod pinned_window_fit_height;
+#[path = "pinned_comps/pinned_window_header.rs"]
+mod pinned_window_header;
 #[path = "pinned_comps/pinned_window_no_activate.rs"]
 mod pinned_window_no_activate;
 #[path = "pinned_comps/pinned_window_origin.rs"]
@@ -16,14 +20,20 @@ pub use pinned_window_controller::PinnedWindow;
 
 use gpui_kit::component::scroll::ScrollableElement as _;
 use crate::design_tokens::{text_size, tokens};
-use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::v_flex;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::cell::Cell;
 use std::rc::Rc;
 use tft_core::meta_snapshot::MetaSnapshot;
 
-const WINDOW_W: f32 = 360.;
-const WINDOW_H: f32 = 560.;
+// Compact like MetaTFT's in-game overlay: narrow, and only as tall as its content (see
+// `pinned_window_fit_height`); `WINDOW_H` is just the opening size before the first fit.
+const WINDOW_W: f32 = 288.;
+const WINDOW_H: f32 = 240.;
+/// Tallest the window grows (3 big comps); the cards scroll past this.
+const MAX_H: f32 = 480.;
+const HEADER_H: f32 = 28.;
 const SCREEN_MARGIN: f32 = 24.;
 /// Max comps shown / pinnable at once.
 pub const MAX_PINNED: usize = 3;
@@ -43,13 +53,22 @@ pub enum PinnedCompsEvent {
 pub struct PinnedCompsView {
     snapshot: Option<Rc<MetaSnapshot>>,
     pinned: Vec<String>,
+    /// Shrunk to the title bar (kept while the app runs, across Alt+W).
+    collapsed: bool,
+    /// Height of the resize in flight, so each frame doesn't re-post it.
+    fit_request: Rc<Cell<f32>>,
 }
 
 impl EventEmitter<PinnedCompsEvent> for PinnedCompsView {}
 
 impl PinnedCompsView {
     pub fn new(_cx: &mut Context<Self>) -> Self {
-        Self { snapshot: None, pinned: Vec::new() }
+        Self { snapshot: None, pinned: Vec::new(), collapsed: false, fit_request: Rc::new(Cell::new(0.)) }
+    }
+
+    /// Starts collapsed to the title bar (dev screenshots; the user uses the ˄/˅ button).
+    pub fn set_collapsed(&mut self, collapsed: bool) {
+        self.collapsed = collapsed;
     }
 
     pub fn set_snapshot(&mut self, snapshot: Rc<MetaSnapshot>, cx: &mut Context<Self>) {
@@ -67,33 +86,6 @@ impl PinnedCompsView {
         }
         self.pinned = kept;
         cx.notify();
-    }
-
-    fn header(&self, cx: &mut Context<Self>) -> Div {
-        let tk = tokens(cx);
-        h_flex()
-            .h(px(30.))
-            .flex_none()
-            .items_center()
-            .border_b_1()
-            .border_color(tk.border)
-            // Only the title strip drags; the × stays clickable.
-            .child(
-                h_flex()
-                    .flex_1()
-                    .h_full()
-                    .px(px(10.))
-                    .items_center()
-                    .window_control_area(WindowControlArea::Drag)
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Đội hình đã ghim"))
-                    .child(div().ml_auto().text_color(tk.text_secondary).text_size(px(text_size::micro())).child(format!("{HOTKEY_LABEL} ẩn"))),
-            )
-            .child(
-                ui_button("pinned-close", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
-                    .mx(px(2.))
-                    .child(crate::ui::ui_button::button_icon("close", 14.))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PinnedCompsEvent::Close))),
-            )
     }
 }
 
@@ -114,13 +106,17 @@ impl Render for PinnedCompsView {
         };
         let body = if cards.is_empty() {
             div()
-                .p(px(14.))
+                .p(px(10.))
                 .text_color(tk.text_secondary)
                 .child(format!("Chưa ghim đội hình nào. Bấm \"Ghim\" ở trang Đội hình (tối đa {MAX_PINNED})."))
                 .into_any_element()
         } else {
-            v_flex().id("pinned-body").flex_1().min_h_0().gap(px(8.)).p(px(8.)).overflow_y_scrollbar().children(cards).into_any_element()
+            // Shrinks (and scrolls) only once the content passes MAX_H.
+            v_flex().id("pinned-body").min_h_0().gap(px(6.)).p(px(6.)).overflow_y_scrollbar().children(cards).into_any_element()
         };
+        // Natural-height column; its measured height becomes the window height.
+        let content = v_flex().flex_none().max_h(px(MAX_H - 2.)).child(self.header(cx)).when(!self.collapsed, |d| d.child(body));
+        let fit_request = self.fit_request.clone();
         v_flex()
             .size_full()
             .border_1()
@@ -129,7 +125,12 @@ impl Render for PinnedCompsView {
             .text_color(tk.text)
             .text_size(px(text_size::caption()))
             .overflow_hidden()
-            .child(self.header(cx))
-            .child(body)
+            .on_children_prepainted(move |bounds, window, cx| {
+                let Some(content) = bounds.first() else { return };
+                // + the 1px border above and below.
+                let height = pinned_window_fit_height::target_height(f32::from(content.size.height) + 2., HEADER_H + 2.);
+                pinned_window_fit_height::fit_size(WINDOW_W, height, &fit_request, window, cx);
+            })
+            .child(content)
     }
 }

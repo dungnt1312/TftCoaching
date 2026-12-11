@@ -33,6 +33,18 @@ impl PinnedSupport {
             PinnedCompsEvent::Close => root.close_pinned_window(cx),
         });
         let changes = cx.observe_global_in::<PinnedComps>(window, |root, _, cx| root.on_pinned_changed(cx));
+        // Dev screenshots: `TFT_CAPTURE=1 TFT_OPEN_PINNED=1|collapsed` opens the mini window
+        // (off every screen, see `offscreen_capture_mode`) once the meta has loaded.
+        if crate::offscreen_capture_mode::enabled() {
+            if let Ok(mode) = std::env::var("TFT_OPEN_PINNED") {
+                view.update(cx, |v, _| v.set_collapsed(mode == "collapsed"));
+                cx.spawn(async |root, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
+                    root.update(cx, |root, cx| root.toggle_pinned_window(cx)).ok();
+                })
+                .detach();
+            }
+        }
         Self { view, window: controller, _subscriptions: vec![events, changes] }
     }
 }

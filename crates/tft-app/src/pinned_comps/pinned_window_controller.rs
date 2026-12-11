@@ -55,6 +55,8 @@ impl PinnedWindow {
             kind: WindowKind::PopUp,
             titlebar: None,
             focus: false,
+            // Dev screenshots: created hidden, then shown off every monitor (below).
+            show: !crate::offscreen_capture_mode::enabled(),
             is_movable: true,
             ..Default::default()
         };
@@ -65,6 +67,9 @@ impl PinnedWindow {
         // The view entity lives in the App, so the window can adopt it directly.
         let opening = cx.open_window(options, move |window, _| {
             pinned_window_no_activate::apply(window);
+            if crate::offscreen_capture_mode::enabled() {
+                crate::offscreen_capture_mode::show_offscreen_sized(window, None);
+            }
             view
         });
         let this = this.clone();

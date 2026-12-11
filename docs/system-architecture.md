@@ -170,8 +170,13 @@ Works over TFT in borderless/windowed mode, not exclusive fullscreen.
   `app_root_pinned.rs`): pin icon on each comp row (≤ 3, global `PinnedComps`, saved in
   prefs, pins of comps that left the meta are dropped). Global Alt+W opens a `PopUp` window at the
   remembered on-screen position; `WS_EX_NOACTIVATE` + `WM_MOUSEACTIVATE → MA_NOACTIVATE` keep
-  clicks from stealing focus from the game. Cards: units (3★ marks), carries + items, component
-  priority, levelling; "Mở" brings the main window to that comp.
+  clicks from stealing focus from the game. Compact like MetaTFT's overlay: 288 px wide, height
+  fitted to the content (`pinned_window_fit_height`: measured in `on_children_prepainted`, resized
+  with `SWP_NOACTIVATE`, capped at 480 px then scrolls); ˄/˅ collapses it to a ~30 px title bar
+  showing the pinned comps' tier badges. Dense cards: tier + title + avg place · top 4 + open/unpin
+  icons on one line, 24 px units (3★ marks), carries + items on one line, component priority,
+  levelling. Title / open icon brings the main window to that comp. Dev:
+  `TFT_CAPTURE=1 TFT_OPEN_PINNED=1|collapsed` opens it off-screen for screenshots.
 
 ## Settings ("Cài đặt", `settings_view/`, `app_root_settings.rs`)
 
