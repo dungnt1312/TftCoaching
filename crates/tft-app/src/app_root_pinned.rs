@@ -31,6 +31,7 @@ impl PinnedSupport {
             }
             PinnedCompsEvent::Unpin(id) => toggle_pinned(id, cx),
             PinnedCompsEvent::Close => root.close_pinned_window(cx),
+            PinnedCompsEvent::Moved => root.remember_pinned_origin(cx),
         });
         let changes = cx.observe_global_in::<PinnedComps>(window, |root, _, cx| root.on_pinned_changed(cx));
         // Dev screenshots: `TFT_CAPTURE=1 TFT_OPEN_PINNED=1|expanded` opens the pinned window

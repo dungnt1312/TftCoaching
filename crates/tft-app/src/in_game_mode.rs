@@ -1,7 +1,7 @@
 //! In-game mode, like MetaTFT: while a TFT match runs on the monitor the app is on, the big app
 //! window steps aside (minimized) and a small launcher (logo) sits in the game's top-right
 //! corner. The logo or Alt+Q shows the app as a centered ~1300×700 window above the game and
-//! hides it again; the pinned comp window opens by itself when a comp is pinned. When the match
+//! hides it again (the launcher and that window both remember where they were dragged); the pinned comp window opens by itself when a comp is pinned. When the match
 //! ends the launcher closes and the app gets its previous size back (still minimized).
 //! A match is detected by polling for the game client window (`game_window_probe`).
 
@@ -13,7 +13,7 @@ mod in_game_launcher_window;
 use crate::app_root::AppRoot;
 use game_window_probe::{Placement, PxRect};
 use gpui_kit::*;
-use in_game_launcher_window::{LAUNCHER_W, LauncherView, ToggleApp};
+use in_game_launcher_window::{LAUNCHER_W, LauncherEvent, LauncherView};
 use std::time::Duration;
 
 const POLL: Duration = Duration::from_secs(2);
@@ -36,8 +36,6 @@ pub struct InGameMode {
     shown: bool,
     launcher: Option<AnyWindowHandle>,
     launcher_view: Option<Entity<LauncherView>>,
-    /// Where the user left the launcher (kept for the next match).
-    launcher_origin: Option<Point<Pixels>>,
     _launcher_events: Option<Subscription>,
 }
 
@@ -92,7 +90,8 @@ impl AppRoot {
         self.in_game = InGameMode { game, saved: Some(saved), active: true, ..std::mem::take(&mut self.in_game) };
         window.minimize_window();
         let scale = window.scale_factor();
-        let origin = self.in_game.launcher_origin.unwrap_or_else(|| {
+        // Where the user last dragged it, else near the game's top-right corner.
+        let origin = self.prefs.launcher_origin.map(|[x, y]| point(px(x), px(y))).unwrap_or_else(|| {
             point(px(game.right as f32 / scale - LAUNCHER_RIGHT - LAUNCHER_W), px(game.top as f32 / scale + LAUNCHER_TOP))
         });
         self.open_launcher(origin, window, cx);
@@ -103,6 +102,9 @@ impl AppRoot {
 
     fn leave_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_launcher(cx);
+        if self.in_game.shown {
+            self.remember_in_game_app_rect(window);
+        }
         let saved = self.in_game.saved.take();
         self.in_game.active = false;
         self.in_game.shown = false;
@@ -116,13 +118,21 @@ impl AppRoot {
     pub(crate) fn toggle_in_game_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.in_game.shown {
             self.in_game.shown = false;
+            self.remember_in_game_app_rect(window);
             window.minimize_window();
             return;
         }
         let Some(raw) = game_window_probe::raw_handle(window) else { return };
         self.in_game.shown = true;
         let scale = window.scale_factor();
-        let rect = self.in_game.game.centered((OVERLAY_W * scale) as i32, (OVERLAY_H * scale) as i32);
+        // Where the user last moved / resized it over this game, else centered.
+        let game = self.in_game.game;
+        let rect = self
+            .prefs
+            .in_game_app_rect
+            .map(|[left, top, right, bottom]| PxRect { left, top, right, bottom })
+            .filter(|r| r.width() >= 400 && r.height() >= 300 && r.intersects(&game))
+            .unwrap_or_else(|| game.centered((OVERLAY_W * scale) as i32, (OVERLAY_H * scale) as i32));
         cx.spawn_in(window, async move |_, cx| {
             game_window_probe::show_over_game(raw, rect);
             cx.update(|window, _| window.activate_window()).ok();
@@ -135,8 +145,11 @@ impl AppRoot {
             return;
         }
         if self.in_game.launcher_view.is_none() {
-            let view = cx.new(|_| LauncherView);
-            self.in_game._launcher_events = Some(cx.subscribe_in(&view, window, |root, _, _: &ToggleApp, window, cx| root.toggle_in_game_app(window, cx)));
+            let view = cx.new(|_| LauncherView::default());
+            self.in_game._launcher_events = Some(cx.subscribe_in(&view, window, |root, _, event: &LauncherEvent, window, cx| match event {
+                LauncherEvent::ToggleApp => root.toggle_in_game_app(window, cx),
+                LauncherEvent::Moved => root.remember_launcher_origin(cx),
+            }));
             self.in_game.launcher_view = Some(view);
         }
         let Some(view) = self.in_game.launcher_view.clone() else { return };
@@ -160,16 +173,26 @@ impl AppRoot {
     }
 
     fn close_launcher(&mut self, cx: &mut Context<Self>) {
-        let Some(handle) = self.in_game.launcher.take() else { return };
-        let origin = handle
-            .update(cx, |_, window, _| {
-                let origin = window.bounds().origin;
-                window.remove_window();
-                origin
-            })
-            .ok();
-        if origin.is_some() {
-            self.in_game.launcher_origin = origin;
+        if let Some(handle) = self.in_game.launcher.take() {
+            handle.update(cx, |_, window, _| window.remove_window()).ok();
+        }
+    }
+
+    /// Launcher dragged: open it there in the next matches too.
+    fn remember_launcher_origin(&mut self, cx: &mut Context<Self>) {
+        let Some(handle) = self.in_game.launcher else { return };
+        if let Ok(origin) = handle.update(cx, |_, window, _| window.bounds().origin) {
+            self.prefs.launcher_origin = Some([f32::from(origin.x), f32::from(origin.y)]);
+            self.save_prefs();
+        }
+    }
+
+    /// The app over the game is being hidden: keep where the user moved / resized it.
+    fn remember_in_game_app_rect(&mut self, window: &Window) {
+        let rect = game_window_probe::raw_handle(window).and_then(game_window_probe::window_rect);
+        if let Some(r) = rect.filter(|r| r.width() >= 400 && r.height() >= 300) {
+            self.prefs.in_game_app_rect = Some([r.left, r.top, r.right, r.bottom]);
+            self.save_prefs();
         }
     }
 }

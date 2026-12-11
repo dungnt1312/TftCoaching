@@ -1,6 +1,6 @@
 //! The always-visible strip of the pinned window, like MetaTFT's: the pinned comp's final board
 //! (cheapest first) as champion portraits with ★★★ above 3★ targets, carry items on the
-//! portrait's bottom edge and the name under it. Left: a ⋮ grip to drag the window. Right:
+//! portrait's bottom edge and the name under it. Drags from anywhere (⋮ marks it). Right:
 //! "open in app", "unpin", "hide" and the ˅/˄ expand toggle.
 
 use super::{HOTKEY_LABEL, PinnedCompsEvent, PinnedCompsView};
@@ -42,10 +42,10 @@ fn icon(id: &str, name: &'static str, tip: String, cx: &App) -> Stateful<Div> {
         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
 }
 
-pub(super) fn strip(view: &PinnedCompsView, cx: &mut Context<PinnedCompsView>) -> Div {
+pub(super) fn strip(view: &PinnedCompsView, cx: &mut Context<PinnedCompsView>) -> Stateful<Div> {
     let tk = tokens(cx);
     let comp = view.snapshot.as_ref().and_then(|s| view.pinned.first().and_then(|id| s.comps.iter().find(|c| &c.id == id)).map(|c| (s.clone(), c.clone())));
-    // Drag handle: the rest of the strip keeps its hover cards and clicks.
+    // Visual hint only: the whole strip drags (`window_drag_mover`), its buttons still click.
     let grip = div()
         .flex_none()
         .w(px(14.))
@@ -55,7 +55,6 @@ pub(super) fn strip(view: &PinnedCompsView, cx: &mut Context<PinnedCompsView>) -
         .justify_center()
         .cursor_grab()
         .text_color(tk.text_secondary)
-        .window_control_area(WindowControlArea::Drag)
         .child("⋮");
     let body = match &comp {
         Some((snapshot, comp)) => h_flex().flex_1().min_w_0().flex_wrap().gap(px(2.)).py(px(4.)).children(by_cost(snapshot, &comp.units).iter().map(|u| unit_cell(snapshot, comp, u, cx))),
@@ -65,19 +64,18 @@ pub(super) fn strip(view: &PinnedCompsView, cx: &mut Context<PinnedCompsView>) -
             .py(px(10.))
             .text_size(px(text_size::caption()))
             .text_color(tk.text_secondary)
-            .window_control_area(WindowControlArea::Drag)
             .child("Chưa ghim đội hình. Bấm \"Ghim\" ở trang Đội hình."),
     };
     let mut top = h_flex().gap(px(1.));
     if let Some((_, comp)) = &comp {
         let (open_id, unpin_id) = (comp.id.clone(), comp.id.clone());
         top = top
-            .child(icon("pinned-open", "external-link", format!("Mở \"{}\" trong app", comp.title), cx).on_click(cx.listener(move |_, _, _, cx| cx.emit(PinnedCompsEvent::Open(open_id.clone())))))
-            .child(icon("pinned-unpin", "pushpin", "Bỏ ghim".into(), cx).on_click(cx.listener(move |_, _, _, cx| cx.emit(PinnedCompsEvent::Unpin(unpin_id.clone())))));
+            .child(icon("pinned-open", "external-link", format!("Mở \"{}\" trong app", comp.title), cx).on_click(cx.listener(move |view, _, _, cx| view.click(PinnedCompsEvent::Open(open_id.clone()), cx))))
+            .child(icon("pinned-unpin", "pushpin", "Bỏ ghim".into(), cx).on_click(cx.listener(move |view, _, _, cx| view.click(PinnedCompsEvent::Unpin(unpin_id.clone()), cx))));
     }
-    top = top.child(icon("pinned-close", "close", format!("Ẩn ({HOTKEY_LABEL})"), cx).on_click(cx.listener(|_, _, _, cx| cx.emit(PinnedCompsEvent::Close))));
+    top = top.child(icon("pinned-close", "close", format!("Ẩn ({HOTKEY_LABEL})"), cx).on_click(cx.listener(|view, _, _, cx| view.click(PinnedCompsEvent::Close, cx))));
     let (chevron, tip) = if view.collapsed { ("chevron-down", "Mở rộng: lên cấp, trang bị, tộc/hệ, số liệu") } else { ("chevron-up", "Thu gọn") };
-    let toggle = comp.is_some().then(|| icon("pinned-toggle", chevron, tip.into(), cx).on_click(cx.listener(|view, _, _, cx| view.toggle_collapsed(cx))));
+    let toggle = comp.is_some().then(|| icon("pinned-toggle", chevron, tip.into(), cx).on_click(cx.listener(|view, _, _, cx| if !view.drag.take_dragged() { view.toggle_collapsed(cx) })));
     let side = v_flex()
         .flex_none()
         .h_full()
@@ -88,9 +86,19 @@ pub(super) fn strip(view: &PinnedCompsView, cx: &mut Context<PinnedCompsView>) -
         .child(top)
         .children(toggle);
     h_flex()
+        .id("pinned-strip")
         .flex_none()
         .items_stretch()
         .when(!view.collapsed, |d| d.border_b_1().border_color(tk.border))
+        // Drag from anywhere on the strip; the new position is saved when the button is released.
+        .on_mouse_down(MouseButton::Left, cx.listener(|view, _, window, cx| {
+            let this = cx.entity().downgrade();
+            crate::window_drag_mover::start_drag(window, &view.drag, cx, move |moved, cx| {
+                if moved {
+                    this.update(cx, |_, cx| cx.emit(PinnedCompsEvent::Moved)).ok();
+                }
+            });
+        }))
         .child(grip)
         .child(body)
         .child(side)

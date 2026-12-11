@@ -76,6 +76,14 @@ mod imp {
         }
     }
 
+    /// The window's current rectangle (screen px).
+    pub fn window_rect(raw: isize) -> Option<PxRect> {
+        let mut r = RECT::default();
+        // SAFETY: raw is a live window of this process.
+        unsafe { GetWindowRect(hwnd(raw), &mut r).ok()? };
+        Some(to_rect(r))
+    }
+
     pub fn save_placement(raw: isize) -> Option<Placement> {
         let mut wp = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
         // SAFETY: wp is a correctly sized out struct.
@@ -130,6 +138,9 @@ mod imp {
     pub fn game_rect() -> Option<PxRect> {
         None
     }
+    pub fn window_rect(_raw: isize) -> Option<PxRect> {
+        None
+    }
     pub fn save_placement(_raw: isize) -> Option<Placement> {
         None
     }
@@ -137,16 +148,9 @@ mod imp {
     pub fn show_over_game(_raw: isize, _rect: PxRect) {}
 }
 
-pub use imp::{Placement, game_rect, restore_placement_minimized, save_placement, show_over_game};
+pub use imp::{Placement, game_rect, restore_placement_minimized, save_placement, show_over_game, window_rect};
 
-/// Raw window handle of a GPUI window (Windows only).
-pub fn raw_handle(window: &gpui_kit::Window) -> Option<isize> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
-        RawWindowHandle::Win32(raw) => Some(raw.hwnd.get()),
-        _ => None,
-    }
-}
+pub use crate::window_drag_mover::raw_handle;
 
 #[cfg(test)]
 mod tests {

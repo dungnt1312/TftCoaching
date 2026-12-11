@@ -56,6 +56,8 @@ pub enum PinnedCompsEvent {
     Unpin(String),
     /// × clicked.
     Close,
+    /// Dragged to a new place (save it).
+    Moved,
 }
 
 pub struct PinnedCompsView {
@@ -71,6 +73,8 @@ pub struct PinnedCompsView {
     /// Comp whose details are being fetched.
     loading: Option<String>,
     _detail_events: Option<Subscription>,
+    /// Set while a press drags the window, so its final click is ignored.
+    drag: crate::window_drag_mover::DragFlag,
 }
 
 impl EventEmitter<PinnedCompsEvent> for PinnedCompsView {}
@@ -86,6 +90,7 @@ impl PinnedCompsView {
             details: HashMap::new(),
             loading: None,
             _detail_events: None,
+            drag: Default::default(),
         }
     }
 
@@ -115,6 +120,13 @@ impl PinnedCompsView {
         self.pinned = kept;
         self.sync_detail(cx);
         cx.notify();
+    }
+
+    /// A strip button: ignored when the press dragged the window instead.
+    fn click(&mut self, event: PinnedCompsEvent, cx: &mut Context<Self>) {
+        if !self.drag.take_dragged() {
+            cx.emit(event);
+        }
     }
 
     fn toggle_collapsed(&mut self, cx: &mut Context<Self>) {

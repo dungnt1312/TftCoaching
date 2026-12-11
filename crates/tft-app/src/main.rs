@@ -41,6 +41,7 @@ mod item_detail_view;
 mod unit_detail_view;
 mod ui_prefs;
 mod window_behavior;
+mod window_drag_mover;
 mod offscreen_capture_mode;
 #[allow(dead_code)]
 mod design_tokens;

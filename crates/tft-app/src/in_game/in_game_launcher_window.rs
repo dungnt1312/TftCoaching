@@ -1,5 +1,5 @@
 //! The small launcher shown over the game instead of the big app window (MetaTFT's
-//! "ingamecontroller"): a ⋮ grip to drag it and the app logo; clicking the logo (or Alt+Q)
+//! "ingamecontroller"): drag it from anywhere (⋮ marks it); clicking the logo (or Alt+Q)
 //! shows / hides the app over the game. Topmost `PopUp`, never takes focus.
 
 use crate::design_tokens::tokens;
@@ -10,12 +10,19 @@ use gpui_kit::*;
 pub const LAUNCHER_W: f32 = 58.;
 pub const LAUNCHER_H: f32 = 44.;
 
-/// Logo clicked: show / hide the app over the game.
-pub struct ToggleApp;
+pub enum LauncherEvent {
+    /// Logo clicked: show / hide the app over the game.
+    ToggleApp,
+    /// Dragged to a new place (save it).
+    Moved,
+}
 
-pub struct LauncherView;
+#[derive(Default)]
+pub struct LauncherView {
+    drag: crate::window_drag_mover::DragFlag,
+}
 
-impl EventEmitter<ToggleApp> for LauncherView {}
+impl EventEmitter<LauncherEvent> for LauncherView {}
 
 impl Render for LauncherView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -27,6 +34,16 @@ impl Render for LauncherView {
             .border_color(tk.border)
             .bg(tk.surface)
             .overflow_hidden()
+            .id("in-game-launcher-frame")
+            // Drags from anywhere (⋮ marks it); a press that did not move is a click on the logo.
+            .on_mouse_down(MouseButton::Left, cx.listener(|view, _, window, cx| {
+                let this = cx.entity().downgrade();
+                crate::window_drag_mover::start_drag(window, &view.drag, cx, move |moved, cx| {
+                    if moved {
+                        this.update(cx, |_, cx| cx.emit(LauncherEvent::Moved)).ok();
+                    }
+                });
+            }))
             .child(
                 div()
                     .flex_none()
@@ -35,8 +52,8 @@ impl Render for LauncherView {
                     .flex()
                     .items_center()
                     .justify_center()
+                    .cursor_grab()
                     .text_color(tk.text_secondary)
-                    .window_control_area(WindowControlArea::Drag)
                     .child("⋮"),
             )
             .child(
@@ -51,7 +68,11 @@ impl Render for LauncherView {
                     .hover(move |s| s.bg(tk.fill_secondary))
                     .child(img("icons/tft/logo.png").size(px(30.)))
                     .tooltip(|window, cx| Tooltip::new("Mở / ẩn TftCoaching (Alt+Q)").build(window, cx))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ToggleApp))),
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        if !view.drag.take_dragged() {
+                            cx.emit(LauncherEvent::ToggleApp);
+                        }
+                    })),
             )
     }
 }

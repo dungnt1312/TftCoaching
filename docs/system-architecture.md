@@ -190,6 +190,12 @@ Works over TFT in borderless/windowed mode, not exclusive fullscreen.
   (still minimized, user's "always on top" restored). App on another monitor: nothing changes.
   Native moves are posted (`spawn_in`) so they never run inside a GPUI update. Dev:
   `TFT_CAPTURE=1 TFT_OPEN_LAUNCHER=1` opens the launcher off-screen.
+- **Dragging the small windows** (`window_drag_mover.rs`): the pinned strip and the launcher drag
+  from anywhere (⋮ only marks it). `WS_EX_NOACTIVATE` windows do not drag reliably through the OS
+  caption (`HTCAPTION`), so a left mouse-down starts a loop that follows `GetCursorPos` and moves
+  the window with `SWP_NOACTIVATE` until the button is up (3 px threshold; the click ending a drag
+  is ignored via `DragFlag`). Positions are saved on release: `pinned_window_origin`,
+  `launcher_origin`; the app over the game saves its rect when hidden (`in_game_app_rect`).
 
 ## Settings ("Cài đặt", `settings_view/`, `app_root_settings.rs`)
 
