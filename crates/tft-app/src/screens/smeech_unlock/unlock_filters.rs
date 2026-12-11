@@ -71,15 +71,17 @@ fn selected_section(this: &SmeechUnlockScreen, s: &MetaSnapshot, goal: &TraitUnl
             .pr(px(8.))
             .py(px(2.))
             .rounded_full()
-            .bg(tokens(cx).selected)
+            .bg(tokens(cx).fb_blue.opacity(0.18))
             .border_1()
-            .border_color(tokens(cx).accent_text)
+            .border_color(tokens(cx).fb_blue)
             .cursor_pointer()
-            .hover(|d| d.opacity(0.8))
+            .hover(|d| d.bg(tokens(cx).fb_blue.opacity(0.3)))
             .text_size(px(text_size::caption()))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tokens(cx).text)
             .child(icon)
             .child(name)
-            .child(crate::ui::ui_button::button_icon("close", 11.))
+            .child(div().text_color(tokens(cx).accent_text).child(crate::ui::ui_button::button_icon("close", 12.)))
     };
     let units = this.pinned.iter().map(|u| {
         let unit = u.clone();
@@ -139,24 +141,59 @@ fn exclusion_row(this: &SmeechUnlockScreen, cx: &mut Context<SmeechUnlockScreen>
 fn unit_tile(this: &SmeechUnlockScreen, s: &MetaSnapshot, id: &str, locked: bool, cx: &mut Context<SmeechUnlockScreen>) -> Stateful<Div> {
     let tk = tokens(cx);
     let pinned = this.pinned.iter().any(|u| u == id);
+    // Once something is picked, the rest steps back a little so the picks stand out.
+    let dimmed = !pinned && (!this.pinned.is_empty() || (locked && this.exclude_locked));
+    let dim_to = if locked && this.exclude_locked { 0.35 } else { 0.6 };
     let unit = id.to_string();
     let tile = v_flex()
         .id(SharedString::from(format!("smeech-unit-{id}")))
+        .relative()
         .w(px(TILE_W))
         .items_center()
         .gap(px(1.))
         .p(px(2.))
         .rounded(px(radius::MD))
         .cursor_pointer()
-        .border_1()
-        .border_color(if pinned { tk.accent_text } else { transparent_black() })
-        .when(pinned, |d| d.bg(tk.selected))
-        .when(!pinned && locked && this.exclude_locked, |d| d.opacity(0.35))
-        .hover(|d| d.bg(tk.hover))
+        .border_2()
+        .border_color(if pinned { tk.fb_blue } else { transparent_black() })
+        .when(pinned, |d| d.bg(tk.fb_blue.opacity(0.2)))
+        .when(dimmed, |d| d.opacity(dim_to))
+        .hover(|d| d.bg(tk.hover).opacity(1.))
         .child(game_icon(s, IconKind::Champion, id, UNIT_PX, cx))
-        .child(div().w_full().text_center().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(text_size::micro())).text_color(tk.text).child(s.unit_name(id)))
+        .child(
+            div()
+                .w_full()
+                .text_center()
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .text_size(px(text_size::micro()))
+                .when(pinned, |d| d.font_weight(FontWeight::BOLD).text_color(tk.accent_text))
+                .when(!pinned, |d| d.text_color(tk.text))
+                .child(s.unit_name(id)),
+        )
+        .when(pinned, |d| d.child(check_badge(cx)))
         .on_click(cx.listener(move |this, _, _, cx| this.toggle_pin(&unit, cx)));
     with_card(tile, IconKind::Champion, id)
+}
+
+/// Accent ✓ disc in the top-right corner of a picked champion.
+pub(super) fn check_badge(cx: &App) -> Div {
+    let tk = tokens(cx);
+    div()
+        .absolute()
+        .top(px(-5.))
+        .right(px(-5.))
+        .size(px(16.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(tk.fb_blue)
+        .border_1()
+        .border_color(tk.surface)
+        .text_color(tk.white)
+        .child(crate::ui::ui_button::button_icon("check", 11.))
 }
 
 fn units_grid(this: &SmeechUnlockScreen, s: &MetaSnapshot, goal: &TraitUnlockGoal, cx: &mut Context<SmeechUnlockScreen>) -> Div {
@@ -182,11 +219,24 @@ fn units_grid(this: &SmeechUnlockScreen, s: &MetaSnapshot, goal: &TraitUnlockGoa
         h_flex()
             .items_start()
             .gap(px(6.))
-            .child(div().w(px(24.)).pt(px(10.)).text_size(px(text_size::caption())).font_weight(FontWeight::BOLD).text_color(cost_color(cost)).child(format!("{cost}$")))
-            .child(h_flex().flex_1().flex_wrap().gap(px(2.)).children(tiles))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(30.))
+                    .mt(px(10.))
+                    .py(px(1.))
+                    .rounded(px(radius::MD))
+                    .bg(cost_color(cost).opacity(0.16))
+                    .text_center()
+                    .text_size(px(text_size::body()))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(cost_color(cost))
+                    .child(format!("{cost}$")),
+            )
+            .child(h_flex().flex_1().flex_wrap().gap(px(3.)).pt(px(5.)).children(tiles))
     });
     v_flex()
-        .gap(px(6.))
+        .gap(px(8.))
         .children(rows.collect::<Vec<_>>())
         .child(div().text_size(px(text_size::micro())).text_color(tk.text_tertiary).child("Ổ khóa trên ảnh = tướng phải mở khóa trước mới lên shop."))
 }
@@ -210,7 +260,9 @@ fn emblem_grid(this: &SmeechUnlockScreen, s: &MetaSnapshot, cx: &mut Context<Sme
                 .p(px(4.))
                 .rounded(px(radius::MD))
                 .cursor_pointer()
-                .when(held > 0, |d| d.bg(tk.selected))
+                .border_1()
+                .border_color(if held > 0 { tk.fb_blue } else { transparent_black() })
+                .when(held > 0, |d| d.bg(tk.fb_blue.opacity(0.18)))
                 .hover(|d| d.bg(tk.hover))
                 .child(game_icon(s, IconKind::Item, id, 26., cx))
                 .child(div().flex_1().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(text_size::caption())).child(s.item_name(id)))

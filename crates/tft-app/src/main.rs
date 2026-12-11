@@ -77,6 +77,12 @@ fn main() {
         gpui_kit::open_window(options, cx, move |window, cx| {
             // Theme switching is off for now: always dark, ignoring the remembered / system theme.
             let dark = !design_tokens::THEME_SWITCH_ENABLED || remembered_dark.unwrap_or_else(|| matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark));
+            // Dev aid (screenshots): `TFT_THEME=light|dark` forces a theme.
+            let dark = match std::env::var("TFT_THEME").as_deref() {
+                Ok("light") => false,
+                Ok("dark") => true,
+                _ => dark,
+            };
             design_tokens::apply_app_theme(if dark { ThemeMode::Dark } else { ThemeMode::Light }, cx);
             let root = cx.new(|cx| AppRoot::new(bridge_rx, window, cx));
             if capture {
