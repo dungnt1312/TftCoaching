@@ -100,6 +100,8 @@ pub struct PlayerScreen {
     tab: PlayerTab,
     /// Window of the LP chart.
     lp_window: LpWindow,
+    /// "Lịch Sử ĐNG" lists every set (else the first three).
+    show_all_seasons: bool,
     /// Search box over the match list (unit / item / trait names) + its normalized text.
     match_search: Entity<InputState>,
     match_query: String,
@@ -129,7 +131,7 @@ pub struct PlayerScreen {
 
 impl PlayerScreen {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Tên#TAG"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Tìm kiếm Tên Hiển Thị #Thẻ Tên"));
         let subscription = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| this.on_search_input_event(event, window, cx));
         let match_search = new_search_input("Tìm theo tướng, trang bị, tộc/hệ...", window, cx);
         let search_subscription = cx.subscribe(&match_search, |this, search, event: &InputEvent, cx| {
@@ -161,6 +163,7 @@ impl PlayerScreen {
                 _ => PlayerTab::History,
             },
             lp_window: LpWindow::Last100,
+            show_all_seasons: false,
             match_search,
             match_query: String::new(),
             view_cache: RefCell::default(),
@@ -186,6 +189,10 @@ impl PlayerScreen {
         self.analyses.clear();
         if let Some(open) = self.expanded.clone() {
             self.ensure_analysis(&open);
+        }
+        // Dev aid: `TFT_PLAYER_SHOW_HISTORY` with nothing to auto-load opens the empty-box dropdown.
+        if !self.pending_autoload && std::env::var_os("TFT_PLAYER_SHOW_HISTORY").is_some() {
+            self.open_history(cx);
         }
         if std::mem::take(&mut self.pending_autoload) {
             // Auto-load of the remembered player: reuse the cached profile if recent.
@@ -239,7 +246,7 @@ impl Render for PlayerScreen {
             LookupState::Idle => div()
                 .p(px(12.))
                 .text_color(tk.text_secondary)
-                .child("Chọn khu vực, nhập Riot ID dạng Tên#TAG rồi bấm Tìm để xem hồ sơ và lịch sử đấu.")
+                .child("Chọn khu vực, nhập Riot ID dạng Tên#TAG rồi bấm Tìm Kiếm. Để trống ô rồi bấm Tìm Kiếm để mở tài khoản của bạn.")
                 .into_any_element(),
             LookupState::Loading => div().p(px(12.)).text_color(tk.text_secondary).child("Đang tải dữ liệu người chơi...").into_any_element(),
             LookupState::Error(message) => ui_feedback(Tone::Danger, None, message.clone(), None, cx).into_any_element(),

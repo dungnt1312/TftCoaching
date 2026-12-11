@@ -39,6 +39,7 @@ impl AppRoot {
             NavTarget::Trait(id) => return self.open_entity_modal(IconKind::Trait, id, window, cx),
             NavTarget::Augment(id) => return self.open_entity_modal(IconKind::Augment, id, window, cx),
             NavTarget::OpenBuilder => return self.open_builder(window, cx),
+            NavTarget::OpenAccountSettings => return self.open_settings(crate::settings_view::SettingsSection::Account, window, cx),
             _ => {}
         }
         if let NavTarget::SetStatsFilter(filter) = target {
@@ -85,7 +86,7 @@ impl AppRoot {
         let s = &self.screens;
         let page = match &target {
             NavTarget::Page(page) => *page,
-            NavTarget::OnPage(_) | NavTarget::Player { .. } | NavTarget::AskAi(_) | NavTarget::SetStatsFilter(_) | NavTarget::OpenBuilder => return,
+            NavTarget::OnPage(_) | NavTarget::Player { .. } | NavTarget::AskAi(_) | NavTarget::SetStatsFilter(_) | NavTarget::OpenBuilder | NavTarget::OpenAccountSettings => return,
             NavTarget::Comp(id) | NavTarget::CompOnPage(id) => {
                 // Handled above; kept for exhaustiveness.
                 s.comps.update(cx, |v, cx| v.focus_comp(id, cx));

@@ -6,7 +6,7 @@
 use super::super::{LookupState, MatchWindow, PAGE, PlayerScreen, PlayerTab, TABS};
 use super::player_history_insights_view::render_history_insights;
 use super::player_match_row::{match_row_frame, render_match_row};
-use super::player_overview_cards::{render_placement_chart, render_stat_tiles};
+use super::player_overview_cards::{render_placement_chart, render_season_ranks, render_stat_tiles};
 use super::player_profile_card::{LEFT_COLUMN_W, render_profile_card};
 use super::player_top_picks::render_top_picks;
 use crate::comp_view_parts::search_box;
@@ -24,37 +24,37 @@ use tft_core::player_profile::PlayerProfile;
 use tft_core::player_profile_insights::{PlayerInsights, QueueFilter, filter_matches};
 use tft_core::player_style_tags::STYLE_GAMES;
 
-use super::super::{QUEUES, REGIONS};
+use super::super::QUEUES;
+use super::player_region_picker::SEARCH_ROW_H;
 
 /// Smallest width of the right column before the page scrolls sideways instead.
 const RIGHT_COLUMN_MIN_W: f32 = 560.;
 
 impl PlayerScreen {
-    /// Riot ID box + "Tìm" (+ follow toggle) + region toggles.
+    /// MetaTFT's search row: region picker ("VN ▾"), the Riot ID box (✕ + dropdown), "Tìm Kiếm"
+    /// (empty box = the owner's own account), then the follow toggle of the profile on screen.
     pub(crate) fn render_top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let loading = matches!(self.state, LookupState::Loading);
         let follow_toggle = self.render_follow_toggle(cx);
+        let picker = self.render_region_picker(cx);
         let search_box = self.render_search_box(cx);
-        let chips = REGIONS.iter().map(|&region| {
-            toggle_button(SharedString::from(format!("player-region-{region}")), region, region == self.region, false, cx).on_click(cx.listener(move |this, _, _, cx| {
-                this.region = region;
-                cx.notify();
-            }))
-        });
         h_flex()
             .flex_none()
-            .flex_wrap()
             .gap(px(8.))
             .items_center()
+            .child(picker)
             .child(search_box)
             .child(
-                ui_button("player-search", ButtonVariant::Primary, ButtonSize::Md, false, loading, cx)
+                ui_button("player-search", ButtonVariant::Secondary, ButtonSize::Md, false, loading, cx)
+                    .h(px(SEARCH_ROW_H))
                     .child(button_icon("search", 15.))
-                    .child("Tìm")
-                    .on_click(cx.listener(|this, _, _, cx| this.search(true, cx))),
+                    .child("Tìm Kiếm")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.history.open = false;
+                        this.search(true, cx);
+                    })),
             )
             .children(follow_toggle)
-            .child(h_flex().flex_wrap().gap(px(4.)).children(chips))
     }
 
     /// Queue tabs above the columns (MetaTFT's "All Queues / Normal / Ranked"): every number on the
@@ -132,7 +132,12 @@ impl PlayerScreen {
                 .into_any_element(),
             PlayerTab::Insights => render_history_insights(snapshot, history, &matches, cx).into_any_element(),
         };
-        let left = v_flex().flex_none().w(px(LEFT_COLUMN_W)).gap(px(12.)).child(render_profile_card(profile, &all_of_queue, queue_note, &style, cx));
+        let current_set = snapshot.set_name.trim_start_matches(|c: char| !c.is_ascii_digit()).to_string();
+        let seasons = render_season_ranks(profile, &current_set, self.show_all_seasons, cx.listener(|this, _, _, cx| {
+            this.show_all_seasons = !this.show_all_seasons;
+            cx.notify();
+        }), cx);
+        let left = v_flex().flex_none().w(px(LEFT_COLUMN_W)).gap(px(12.)).child(render_profile_card(profile, &all_of_queue, queue_note, &style, seasons, cx));
         let right = v_flex().flex_1().min_w(px(RIGHT_COLUMN_MIN_W)).gap(px(12.)).child(top_card).child(self.render_tab_bar(cx)).child(content);
         v_flex()
             .gap(px(12.))

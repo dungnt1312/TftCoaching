@@ -10,7 +10,7 @@ use crate::format_helpers::avg_place;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use tft_core::player_profile::PlayerProfile;
+use tft_core::player_profile::{PlayerProfile, SeasonRank};
 use tft_core::player_profile_insights::PlayerInsights;
 use tft_core::rank_emblem_cache::EmblemSize;
 
@@ -120,28 +120,45 @@ pub(crate) fn render_placement_chart(title: impl Into<SharedString>, placements:
     panel(title, cx).flex_1().min_w(px(300.)).child(placement_bars(placements, CHART_H, cx))
 }
 
-/// "ĐNG Các Mùa Trước" section of the left profile card (MetaTFT's "LP History"): one line per
-/// earlier set — set chip, small emblem, final rank over games; the peak is the row tooltip.
-pub(crate) fn render_past_seasons(profile: &PlayerProfile, cx: &App) -> Option<Div> {
-    if profile.past_seasons.is_empty() {
+/// Seasons listed before "Xem thêm" (MetaTFT shows three).
+const SEASONS_SHOWN: usize = 3;
+
+/// "Lịch Sử ĐNG" section of the left profile card (MetaTFT's "LP History"): the current set
+/// (highlighted, current rank + games) then earlier sets — set chip, small emblem, rank over games;
+/// the peak is the row tooltip. Only `SEASONS_SHOWN` rows until `show_all`; `on_toggle` flips it.
+pub(crate) fn render_season_ranks(
+    profile: &PlayerProfile,
+    current_set: &str,
+    show_all: bool,
+    on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Option<Div> {
+    let tk = tokens(cx);
+    let current = (!profile.rank_text.is_empty()).then(|| SeasonRank { set_label: current_set.to_string(), rating_text: profile.rank_text.clone(), peak_text: profile.peak_text.clone(), games: profile.ranked_games });
+    let all: Vec<(bool, &SeasonRank)> = current.iter().map(|s| (true, s)).chain(profile.past_seasons.iter().map(|s| (false, s))).collect();
+    if all.is_empty() {
         return None;
     }
-    let tk = tokens(cx);
-    let rows = profile.past_seasons.iter().map(|s| {
+    let hidden = all.len().saturating_sub(SEASONS_SHOWN);
+    let rows = all.iter().take(if show_all { all.len() } else { SEASONS_SHOWN }).map(|&(is_current, s)| {
         let peak: Option<SharedString> = (!s.peak_text.is_empty()).then(|| format!("Đỉnh mùa {}: {}", s.set_label, dng_label(&localize_rank(&s.peak_text))).into());
         h_flex()
-            .id(SharedString::from(format!("past-season-{}", s.set_label)))
+            .id(SharedString::from(format!("past-season-{}-{is_current}", s.set_label)))
             .items_center()
             .gap(px(8.))
+            .px(px(6.))
+            .py(px(4.))
+            .rounded(px(radius::MD))
+            .when(is_current, |d| d.bg(tk.fill_secondary).border_1().border_color(rank_tier_color(&s.rating_text).opacity(0.6)))
             .child(
                 div()
                     .flex()
                     .flex_none()
-                    .w(px(58.))
+                    .w(px(52.))
                     .justify_center()
                     .py(px(1.))
                     .rounded(px(radius::MD))
-                    .bg(tk.fill_secondary)
+                    .bg(if is_current { tk.surface } else { tk.fill_secondary })
                     .text_size(px(text_size::micro()))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(format!("Mùa {}", s.set_label)),
@@ -156,9 +173,22 @@ pub(crate) fn render_past_seasons(profile: &PlayerProfile, cx: &App) -> Option<D
             )
             .when_some(peak, |d, text| d.tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)))
     });
-    Some(v_flex().gap(px(8.)).child(section_heading("ĐNG Các Mùa Trước", None, cx)).child(v_flex().gap(px(6.)).children(rows)))
+    let toggle = (hidden > 0).then(|| {
+        h_flex()
+            .id("past-season-toggle")
+            .justify_center()
+            .gap(px(4.))
+            .py(px(2.))
+            .cursor_pointer()
+            .text_size(px(text_size::caption()))
+            .text_color(tk.text_secondary)
+            .hover(|s| s.text_color(tk.text))
+            .child(if show_all { "Thu gọn".to_string() } else { format!("Xem thêm {hidden} mùa") })
+            .child(crate::ui::ui_button::button_icon(if show_all { "chevron-up" } else { "chevron-down" }, 12.))
+            .on_click(on_toggle)
+    });
+    Some(v_flex().gap(px(8.)).child(section_heading("Lịch Sử ĐNG", Some("Xếp hạng".to_string()), cx)).child(v_flex().gap(px(4.)).children(rows)).children(toggle))
 }
-
 #[cfg(test)]
 mod tests {
     #[test]

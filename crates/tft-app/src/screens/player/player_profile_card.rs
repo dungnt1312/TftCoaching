@@ -2,7 +2,8 @@
 //! line, region chip, ladder position, the "Tổng Kết" tiles, the "Thẻ Người Chơi" pills and the
 //! ranks of earlier sets.
 
-use super::player_overview_cards::{render_past_seasons, thousands};
+use super::player_overview_cards::thousands;
+use super::player_profile_icon_view::profile_icon;
 use super::player_rank_emblem_view::rank_emblem;
 use super::player_rank_format::{avg_place_color, localize_rank, rank_tier_color};
 use super::player_style_view::render_style_tags;
@@ -19,6 +20,8 @@ use tft_core::rank_emblem_cache::EmblemSize;
 /// Width of the whole left column (profile card + follow cards).
 pub(crate) const LEFT_COLUMN_W: f32 = 260.;
 const BIG_EMBLEM_PX: f32 = 150.;
+/// Profile icon drawn in the middle of the big emblem (MetaTFT puts it in the crest).
+const AVATAR_PX: f32 = 64.;
 
 /// "Tổng Kết" style heading with a small right-aligned note.
 pub(crate) fn section_heading(title: &str, note: Option<String>, cx: &App) -> Div {
@@ -59,7 +62,18 @@ fn identity(profile: &PlayerProfile, cx: &App) -> Div {
     v_flex()
         .items_center()
         .gap(px(6.))
-        .child(rank_emblem(&profile.rank_text, EmblemSize::Big, BIG_EMBLEM_PX, cx))
+        .child(
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(BIG_EMBLEM_PX))
+                .child(rank_emblem(&profile.rank_text, EmblemSize::Big, BIG_EMBLEM_PX, cx))
+                .when(profile.profile_icon_id > 0, |d| {
+                    d.child(div().absolute().top(px((BIG_EMBLEM_PX - AVATAR_PX) / 2. + 4.)).left(px((BIG_EMBLEM_PX - AVATAR_PX) / 2.)).child(profile_icon(profile.profile_icon_id, &profile.rank_text, AVATAR_PX, cx)))
+                }),
+        )
         .child(
             h_flex()
                 .items_baseline()
@@ -115,7 +129,7 @@ fn summary_tiles(matches: &[&PlayerMatch], cx: &App) -> Div {
 }
 
 /// The whole left card. `queue_note` = "Tất Cả Chế Độ" style label of the active queue filter.
-pub(crate) fn render_profile_card(profile: &PlayerProfile, matches: &[&PlayerMatch], queue_note: &str, style: &PlayerStyle, cx: &App) -> Div {
+pub(crate) fn render_profile_card(profile: &PlayerProfile, matches: &[&PlayerMatch], queue_note: &str, style: &PlayerStyle, seasons: Option<Div>, cx: &App) -> Div {
     ui_card(cx)
         .w(px(LEFT_COLUMN_W))
         .flex_none()
@@ -128,5 +142,5 @@ pub(crate) fn render_profile_card(profile: &PlayerProfile, matches: &[&PlayerMat
                 .child(section_heading("Thẻ Người Chơi", Some(format!("{} trận gần nhất", style.games)), cx))
                 .child(render_style_tags(style, cx)),
         )
-        .children(render_past_seasons(profile, cx))
+        .children(seasons)
 }

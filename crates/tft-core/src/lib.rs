@@ -71,6 +71,7 @@ pub mod player_search;
 pub mod player_search_history_store;
 pub mod player_style_tags;
 pub mod previous_patch_snapshot_store;
+pub mod profile_icon_cache;
 pub mod rank_emblem_cache;
 pub mod season_cache;
 pub mod shop_odds_calculator;

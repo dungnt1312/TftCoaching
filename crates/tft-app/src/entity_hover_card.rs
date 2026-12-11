@@ -49,7 +49,7 @@ pub fn entity_of(target: &NavTarget) -> Option<(IconKind, &str)> {
         NavTarget::Item(id) => Some((IconKind::Item, id)),
         NavTarget::Trait(id) => Some((IconKind::Trait, id)),
         NavTarget::Augment(id) => Some((IconKind::Augment, id)),
-        NavTarget::Page(_) | NavTarget::Comp(_) | NavTarget::CompOnPage(_) | NavTarget::CompsFiltered(_) | NavTarget::OnPage(_) | NavTarget::Player { .. } | NavTarget::AskAi(_) | NavTarget::SetStatsFilter(_) | NavTarget::OpenBuilder => None,
+        NavTarget::Page(_) | NavTarget::Comp(_) | NavTarget::CompOnPage(_) | NavTarget::CompsFiltered(_) | NavTarget::OnPage(_) | NavTarget::Player { .. } | NavTarget::AskAi(_) | NavTarget::SetStatsFilter(_) | NavTarget::OpenBuilder | NavTarget::OpenAccountSettings => None,
     }
 }
 

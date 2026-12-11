@@ -51,6 +51,9 @@ pub(crate) struct RawSummoner {
     pub riot_id: String,
     #[serde(default, deserialize_with = "null_as_default")]
     pub summoner_level: u32,
+    /// League profile icon id (picture shown in the profile card / search suggestions).
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub profile_icon_id: u32,
 }
 
 #[derive(Deserialize, Default)]

@@ -77,15 +77,24 @@ struct ChartPoint {
     value: SharedString,
 }
 
+/// Most date labels on the x axis; a new day closer than `len / MAX_X_LABELS` points to the
+/// previous label stays unlabelled (two days of few games used to print "04/1205/12").
+const MAX_X_LABELS: usize = 8;
+
 fn chart_points(points: &[LpPoint]) -> Vec<ChartPoint> {
     let mut last_day = String::new();
+    let min_gap = (points.len() / MAX_X_LABELS).max(1);
+    let mut last_labelled: Option<usize> = None;
     points
         .iter()
-        .map(|p| {
+        .enumerate()
+        .map(|(i, p)| {
             let day = format_day_month(p.timestamp_ms);
+            let far_enough = last_labelled.is_none_or(|j| i - j >= min_gap);
             let axis_label = if day.is_empty() {
                 p.games.to_string()
-            } else if day != last_day {
+            } else if day != last_day && far_enough {
+                last_labelled = Some(i);
                 day.clone()
             } else {
                 String::new()

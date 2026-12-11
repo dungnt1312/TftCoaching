@@ -17,6 +17,12 @@ pub struct SearchHistoryEntry {
     pub region: String,
     pub riot_id: String,
     pub last_viewed_ms: u64,
+    /// Ranked rank when last viewed ("GOLD I 34 LP"); empty when unranked / older files.
+    #[serde(default)]
+    pub rank_text: String,
+    /// League profile icon id when last viewed (0 = unknown).
+    #[serde(default)]
+    pub profile_icon_id: u32,
 }
 
 impl SearchHistoryEntry {
@@ -33,7 +39,7 @@ pub fn record_view(list: &mut Vec<SearchHistoryEntry>, region: &str, riot_id: &s
     if riot_id.is_empty() {
         return;
     }
-    let entry = SearchHistoryEntry { region: region.trim().to_uppercase(), riot_id: riot_id.to_string(), last_viewed_ms: now_ms };
+    let entry = SearchHistoryEntry { region: region.trim().to_uppercase(), riot_id: riot_id.to_string(), last_viewed_ms: now_ms, rank_text: String::new(), profile_icon_id: 0 };
     let key = entry.key();
     list.retain(|e| e.key() != key);
     list.insert(0, entry);
@@ -73,10 +79,15 @@ pub fn save_history(list: &[SearchHistoryEntry]) -> Result<()> {
     std::fs::write(store_file(), serde_json::to_vec(list)?).context("không ghi được player-search-history.json")
 }
 
-/// Loads, records `(region, riot_id)` as just viewed, saves; returns the new list.
-pub fn record_search(region: &str, riot_id: &str, now_ms: u64) -> Result<Vec<SearchHistoryEntry>> {
+/// Loads, records `(region, riot_id)` as just viewed with its rank + profile icon (shown in the
+/// search dropdown), saves; returns the new list.
+pub fn record_search(region: &str, riot_id: &str, rank_text: &str, profile_icon_id: u32, now_ms: u64) -> Result<Vec<SearchHistoryEntry>> {
     let mut list = load_history();
     record_view(&mut list, region, riot_id, now_ms);
+    if let Some(first) = list.first_mut().filter(|e| e.last_viewed_ms == now_ms) {
+        first.rank_text = rank_text.trim().to_string();
+        first.profile_icon_id = profile_icon_id;
+    }
     save_history(&list)?;
     Ok(list)
 }

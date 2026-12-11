@@ -304,18 +304,24 @@ the item among their most built ones).
 - `player_profile_insights` (pure): queue filter (Tất cả / Xếp hạng / Thường) + window (20 / 50 /
   cả mùa) → avg place, top 4 / win, placement spread, LP ±, avg level, most played champions,
   traits (2nd breakpoint+, or the last one for unique traits) and items (once per match) with avg place / top-4.
-- UI (MetaTFT player-page layout, `player_page_layout`): search bar + region toggles, then
+- UI (MetaTFT player-page layout, `player_page_layout`): search row (`player_region_picker` "VN ▾"
+  popup, Riot ID box with ✕, "Tìm Kiếm" — an empty box looks up the owner from Cài đặt › Tài khoản,
+  `owner_player`; none set → the dropdown explains how, linking `NavTarget::OpenAccountSettings`), then
   underline queue tabs (Tất cả chế độ / Xếp hạng / Thường, drive every number on the page), then
   two columns. Left (260px, spans the page) = `player_profile_card` (big rank emblem, Riot ID,
-  rank line in ĐNG, region chip, ladder, "Tổng Kết" tiles, "Thẻ Người Chơi" pills, "ĐNG Các Mùa
-  Trước" rows with the peak as tooltip). Right = top card (`player_recent_matches_card`: 2-row
+  rank line in ĐNG, region chip, ladder, "Tổng Kết" tiles, "Thẻ Người Chơi" pills, "Lịch Sử ĐNG"
+  = current set highlighted + earlier sets, 3 shown then "Xem thêm", peak as tooltip). The profile
+  icon (`profile_icon_cache`, MetaTFT CDN `profileicons/profileicon<id>.png` → `icons/profile/<id>.png`)
+  sits in the emblem's crest. Right = top card (`player_recent_matches_card`: 2-row
   medal strip + 1st..8th bars next to 3 stacked tiles, "Phong Cách Chơi" sliders | 
   `player_lp_trend_card`: LP `LineChart`, gridlines on 100-LP divisions, "dd/mm" axis, window
   toggles 20/50/100/cả mùa; wraps under when narrow), then underline tabs "Trận Gần Đây" /
   "Thống Kê" / "Insight" with the match search box or window toggles on the right. Match rows use
   the comps-row frame (`match_row_frame`: 4px placement-coloured bar, neutral border, accent when
   open): placement + queue, time, length · last round (lobby rank = tooltip); level badge over LP
-  after + ±; traits over units. Augments never parsed.
+  after + ±; board value (gold value of the board, bar in the placement colour); traits as
+  tier-coloured chips (`player_trait_tier_badge`: bronze / silver / gold / chromatic / unique,
+  sorted like MetaTFT) over units. Augments and little legends (tacticians) never parsed.
 - Match modal (`player_match_modal`, click a row; ✕ / Esc / outside click closes; as tall as its
   content, max 90%): header = placement badge, "Hạng N · queue" + LP, one meta line, icon actions
   (copy summary / copy id / MetaTFT) + primary "Hỏi AI phân tích trận"; the final board on a subtle
@@ -352,7 +358,7 @@ the item among their most built ones).
   (never in parallel), once on start (10-min cache reused) and on "Làm mới". Card → opens that
   profile; a lookup of a followed player refreshes its card for free.
 
-- Search box dropdown (`player_search_history_*`): MRU history (`tft_core::player_search_history_store`, `player-search-history.json`, 20 max, recorded on every successful profile load), followed players and debounced (400 ms, cached) `player_search::search_players` suggestions; opens on focus / typing / ↓, ↑↓ Enter Esc via captured input actions, closes on blur / outside click.
+- Search box dropdown (`player_search_history_*`, MetaTFT look: profile icon with rank-coloured ring, bold Riot ID, server + rank in the tier colour, rows split by lines): owner first ("Bạn"), then MRU history (`tft_core::player_search_history_store`, `player-search-history.json`, 20 max, recorded on every successful profile load with rank + profile icon), followed players (★) and debounced (400 ms, cached) `player_search::search_players` suggestions. Rows saved without rank / icon are looked up by name in the background (6 per opening, once per run) and written back. Opens on focus / typing / ↓, ↑↓ Enter Esc via captured input actions, closes on blur / outside click. Dev aid `TFT_PLAYER_SHOW_HISTORY=1` opens it (empty box when nothing is auto-loaded).
 - Match actions (`player_match_actions`, `player_match_summary_text` - pure, tested): copy summary / match id, open MetaTFT profile, "Hỏi AI phân tích trận" -> `NavTarget::AskAi(prompt)` -> `AppRoot::go_to` opens the chat and calls `ChatSidebar::submit`; if it refuses (busy) the prompt is copied to the clipboard instead.
 
 ## Match-history analysis (`player_coaching_*`, core only)

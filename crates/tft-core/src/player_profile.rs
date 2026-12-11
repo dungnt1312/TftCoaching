@@ -77,6 +77,8 @@ pub struct PlayerProfile {
     pub puuid: String,
     pub region: String,
     pub level: u32,
+    /// League profile icon id (0 = unknown).
+    pub profile_icon_id: u32,
     pub rank_text: String,
     pub peak_text: String,
     pub ranked_games: u32,
@@ -218,6 +220,7 @@ fn profile_from_raw(raw: RawProfile, region: &str, riot_id: &str, set_name: &str
         puuid: raw.summoner.puuid,
         region: region.trim().to_uppercase(),
         level: raw.summoner.summoner_level,
+        profile_icon_id: raw.summoner.profile_icon_id,
         rank_text: raw.ranked.rating_text,
         peak_text: raw.ranked.peak_rating,
         ranked_games: raw.ranked.num_games,

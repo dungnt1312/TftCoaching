@@ -10,6 +10,8 @@ use tft_core::metatft_client::now_ms;
 use tft_core::player_profile::{fetch_profile, save_last_search};
 use tft_core::player_search_history_store::record_search;
 use tft_core::player_profile_insights::{filter_matches, insights};
+use tft_core::owner_player::owner_player;
+use tft_core::profile_icon_cache::{download_profile_icons, profile_icon_file};
 use tft_core::rank_emblem_cache::{EmblemSize, download_emblems, emblem_file, tier_from_rank_text};
 
 impl PlayerScreen {
@@ -17,9 +19,24 @@ impl PlayerScreen {
     /// (refetch unless fetched < 2 min ago); otherwise a profile cached < 10 min is reused.
     pub(crate) fn search(&mut self, force: bool, cx: &mut Context<Self>) {
         let Some(snapshot) = self.snapshot.clone() else { return };
+        let mut riot_id = self.input.read(cx).value().trim().to_string();
+        if riot_id.is_empty() {
+            // Empty box = "my own account" (Cài đặt › Tài khoản). Not set: the dropdown shows how.
+            match owner_player() {
+                Some((region, owner_id)) => {
+                    if let Some(region) = Self::known_region(&region) {
+                        self.region = region;
+                    }
+                    riot_id = owner_id;
+                }
+                None => {
+                    self.open_history(cx);
+                    return;
+                }
+            }
+        }
         // A newer search (e.g. after switching region) supersedes a slow one: `request_id` drops
         // the older response.
-        let riot_id = self.input.read(cx).value().trim().to_string();
         let region = self.region;
         let set_name = snapshot.set_name.clone();
         self.request_id += 1;
@@ -32,7 +49,7 @@ impl PlayerScreen {
             if let Err(err) = save_last_search(region, &profile.riot_id) {
                 eprintln!("{err:#}");
             }
-            if let Err(err) = record_search(region, &profile.riot_id, now_ms()) {
+            if let Err(err) = record_search(region, &profile.riot_id, &profile.rank_text, profile.profile_icon_id, now_ms()) {
                 eprintln!("{err:#}");
             }
             anyhow::Ok(profile)
@@ -52,7 +69,9 @@ impl PlayerScreen {
                 screen.refresh_insights();
                 if let LookupState::Result(profile, ..) = &screen.state {
                     let rank_text = profile.rank_text.clone();
+                    let icon = profile.profile_icon_id;
                     screen.fetch_emblems(&rank_text, cx);
+                    screen.fetch_profile_icons(vec![icon], cx);
                 }
                 // Dev aid for off-screen screenshots: `TFT_PLAYER_EXPAND=1` opens the newest match
                 // (`=lobby` on its lobby tab).
@@ -102,6 +121,21 @@ impl PlayerScreen {
             return;
         }
         let task = cx.background_spawn(async move { download_emblems(tier) });
+        cx.spawn(async move |this, cx| {
+            if task.await > 0 {
+                this.update(cx, |_, cx| cx.notify()).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Downloads the profile icons of `ids` not on disk yet (profile card, search dropdown) in the
+    /// background and repaints when any arrived. Until then a placeholder circle shows.
+    pub(crate) fn fetch_profile_icons(&mut self, ids: Vec<u32>, cx: &mut Context<Self>) {
+        if ids.iter().all(|&id| id == 0 || profile_icon_file(id).is_some()) {
+            return;
+        }
+        let task = cx.background_spawn(async move { download_profile_icons(&ids) });
         cx.spawn(async move |this, cx| {
             if task.await > 0 {
                 this.update(cx, |_, cx| cx.notify()).ok();

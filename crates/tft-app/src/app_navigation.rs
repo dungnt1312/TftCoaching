@@ -215,6 +215,8 @@ pub enum NavTarget {
     AskAi(String),
     /// Opens the team builder ("Xếp đội hình") as a modal over the current page.
     OpenBuilder,
+    /// Opens Cài đặt on "Tài khoản" (the owner's Riot ID), e.g. from the player search hint.
+    OpenAccountSettings,
     /// Changes the global stats filter (queue / patch / days / rank) from the comps filter row.
     SetStatsFilter(tft_core::meta_stats_filter::StatsFilter),
     /// Unit / item / trait / augment shown on its own page instead of the detail modal

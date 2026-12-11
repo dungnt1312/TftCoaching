@@ -26,6 +26,8 @@ struct RawHit {
     rating: Option<String>,
     #[serde(default)]
     rating_num_played: Option<u32>,
+    #[serde(default)]
+    profile_icon_id: Option<u32>,
 }
 
 /// One search result.
@@ -39,6 +41,8 @@ pub struct PlayerHit {
     pub rating: String,
     /// Ranked games of the current set.
     pub games: u32,
+    /// League profile icon id (0 = unknown).
+    pub profile_icon_id: u32,
 }
 
 /// `…/public/search/YBY1%23` — the name plus `#` (the site asks "name with any tag").
@@ -61,7 +65,7 @@ fn hits_named(raw: RawSearch, name: &str) -> Vec<PlayerHit> {
     raw.data
         .into_iter()
         .filter(|h| h.riot_id.rsplit_once('#').is_some_and(|(n, _)| n.trim().to_lowercase() == wanted))
-        .map(|h| PlayerHit { region: h.region.to_uppercase(), riot_id: h.riot_id, rating: h.rating.unwrap_or_default(), games: h.rating_num_played.unwrap_or(0) })
+        .map(|h| PlayerHit { region: h.region.to_uppercase(), riot_id: h.riot_id, rating: h.rating.unwrap_or_default(), games: h.rating_num_played.unwrap_or(0), profile_icon_id: h.profile_icon_id.unwrap_or(0) })
         .collect()
 }
 

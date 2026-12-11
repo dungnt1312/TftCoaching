@@ -7,8 +7,10 @@ use super::super::{PlayerScreen, REGIONS};
 use super::player_search_history_entries::{DropdownEntry, SuggestState, build_entries, move_selection, suggest_query};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::*;
+use std::collections::HashSet;
 use std::time::Duration;
-use tft_core::metatft_client::now_ms;
+use tft_core::followed_players_store::FollowedPlayer;
+use tft_core::owner_player::owner_player;
 use tft_core::player_search::{PlayerHit, search_players};
 use tft_core::player_search_history_store::{SearchHistoryEntry, load_history, remove_entry, save_history};
 use tft_core::text_search::normalize;
@@ -17,6 +19,8 @@ use tft_core::text_search::normalize;
 const SUGGEST_DEBOUNCE: Duration = Duration::from_millis(400);
 /// Grace period after the input loses focus, so a click on the dropdown lands first.
 const BLUR_GRACE: Duration = Duration::from_millis(150);
+/// Rows looked up per dropdown opening when their rank / icon is unknown.
+const BACKFILL_MAX: usize = 6;
 
 #[derive(Default)]
 pub(crate) struct HistoryDropdown {
@@ -30,13 +34,21 @@ pub(crate) struct HistoryDropdown {
     pub over_popup: bool,
     /// Value just set by code (picking an entry): its `Change` must not reopen the dropdown.
     pub quiet_value: Option<String>,
+    /// (region, Riot ID) of the account set in Cài đặt › Tài khoản, re-read on every opening.
+    pub owner: Option<(String, String)>,
+    /// The region picker (left of the box) is open.
+    pub region_menu_open: bool,
+    /// Rank + icon looked up for rows saved without them (owner, followed, older history).
+    pub known: Vec<SearchHistoryEntry>,
+    /// Riot IDs already looked up this run (found or not), so they are asked once.
+    pub backfilled: HashSet<String>,
 }
 
 impl PlayerScreen {
     /// Rows of the dropdown for the text typed so far.
     pub(crate) fn dropdown_entries(&self, cx: &App) -> Vec<DropdownEntry> {
         let typed = self.input.read(cx).value().to_string();
-        build_entries(&self.history.recent, &self.follow.list, &self.history.hits, &typed, now_ms())
+        build_entries(self.history.owner.as_ref(), &self.history.recent, &self.history.known, &self.follow.list, &self.history.hits, &typed)
     }
 
     pub(crate) fn on_search_input_event(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -47,6 +59,9 @@ impl PlayerScreen {
             }
             InputEvent::Focus => self.open_history(cx),
             InputEvent::Change => self.on_typed(window, cx),
+            // Dev aid `TFT_PLAYER_SHOW_HISTORY`: an off-screen capture window never keeps focus,
+            // so its blur must not close the dropdown being captured.
+            InputEvent::Blur if std::env::var_os("TFT_PLAYER_SHOW_HISTORY").is_some() => {}
             InputEvent::Blur => {
                 cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(BLUR_GRACE).await;
@@ -64,9 +79,70 @@ impl PlayerScreen {
 
     pub(crate) fn open_history(&mut self, cx: &mut Context<Self>) {
         self.history.recent = load_history();
+        self.history.owner = owner_player();
         self.history.open = true;
+        let icons: Vec<u32> = self.history.recent.iter().map(|e| e.profile_icon_id).collect();
+        self.fetch_profile_icons(icons, cx);
+        self.backfill_ranks(cx);
         self.history.selected = None;
         cx.notify();
+    }
+
+    /// Rows without a rank / icon (owner, followed, history saved before ranks were kept): looks a
+    /// few of them up by name on MetaTFT in the background (cached 10 min), keeps the result in
+    /// `known` and in the saved history, then repaints. Each Riot ID is asked once per run.
+    fn backfill_ranks(&mut self, cx: &mut Context<Self>) {
+        let rows = build_entries(self.history.owner.as_ref(), &self.history.recent, &self.history.known, &self.follow.list, &[], "");
+        let wanted: Vec<(String, String)> = rows
+            .into_iter()
+            .filter(|e| e.rank_text.is_empty() && e.icon_id == 0)
+            .filter(|e| self.history.backfilled.insert(FollowedPlayer::new(&e.region, &e.riot_id).key()))
+            .take(BACKFILL_MAX)
+            .map(|e| (e.region, e.riot_id))
+            .collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let task = cx.background_spawn(async move {
+            wanted
+                .into_iter()
+                .filter_map(|(region, riot_id)| {
+                    let name = riot_id.rsplit_once('#').map_or(riot_id.as_str(), |(n, _)| n).to_string();
+                    let hits = search_players(&name).ok()?;
+                    let hit = hits.into_iter().find(|h| FollowedPlayer::new(&h.region, &h.riot_id).same_as(&region, &riot_id))?;
+                    Some(SearchHistoryEntry { region, riot_id, last_viewed_ms: 0, rank_text: hit.rating, profile_icon_id: hit.profile_icon_id })
+                })
+                .collect::<Vec<_>>()
+        });
+        cx.spawn(async move |this, cx| {
+            let found = task.await;
+            if found.is_empty() {
+                return;
+            }
+            this.update(cx, |screen, cx| {
+                // Saved history rows keep the rank + icon for the next openings.
+                let mut saved = load_history();
+                let mut changed = false;
+                for f in &found {
+                    for e in saved.iter_mut().filter(|e| FollowedPlayer::new(&e.region, &e.riot_id).same_as(&f.region, &f.riot_id)) {
+                        e.rank_text = f.rank_text.clone();
+                        e.profile_icon_id = f.profile_icon_id;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    if let Err(err) = save_history(&saved) {
+                        eprintln!("{err:#}");
+                    }
+                    screen.history.recent = saved;
+                }
+                screen.fetch_profile_icons(found.iter().map(|f| f.profile_icon_id).collect(), cx);
+                screen.history.known.extend(found);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub(crate) fn close_history(&mut self, cx: &mut Context<Self>) {
@@ -117,6 +193,7 @@ impl PlayerScreen {
                         if screen.history.suggest.seq == seq {
                             screen.history.hits = hits.clone();
                         }
+                        screen.fetch_profile_icons(hits.iter().map(|h| h.profile_icon_id).collect(), cx);
                         screen.history.suggest.cache.insert(key, hits);
                     }
                     Err(err) => eprintln!("gợi ý người chơi: {err:#}"),
