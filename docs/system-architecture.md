@@ -166,17 +166,20 @@ Works over TFT in borderless/windowed mode, not exclusive fullscreen.
   `meta-previous-patch.json`; a new set deletes it (also from `season_cache::on_set_seen`). Comps
   match by id only if units overlap (Jaccard ≥ 0.5), else by units (≥ 0.55, same main carry);
   movers must beat 2 × standard error from game counts. Loaded/diffed off the UI thread.
-- **Pinned mini window** (`pinned_comps_window.rs`, `pinned_comps/*`, `pinned_comps_state.rs`,
-  `app_root_pinned.rs`): pin icon on each comp row (≤ 3, global `PinnedComps`, saved in
-  prefs, pins of comps that left the meta are dropped). Global Alt+W opens a `PopUp` window at the
-  remembered on-screen position; `WS_EX_NOACTIVATE` + `WM_MOUSEACTIVATE → MA_NOACTIVATE` keep
-  clicks from stealing focus from the game. Compact like MetaTFT's overlay: 288 px wide, height
-  fitted to the content (`pinned_window_fit_height`: measured in `on_children_prepainted`, resized
-  with `SWP_NOACTIVATE`, capped at 480 px then scrolls); ˄/˅ collapses it to a ~30 px title bar
-  showing the pinned comps' tier badges. Dense cards: tier + title + avg place · top 4 + open/unpin
-  icons on one line, 24 px units (3★ marks), carries + items on one line, component priority,
-  levelling. Title / open icon brings the main window to that comp. Dev:
-  `TFT_CAPTURE=1 TFT_OPEN_PINNED=1|collapsed` opens it off-screen for screenshots.
+- **Pinned comp window (in-game)** (`pinned_comps_window.rs`, `pinned_comps/*`, `pinned_comps_state.rs`,
+  `app_root_pinned.rs`): like MetaTFT's pinned comp overlay. One comp (`MAX_PINNED = 1`, pinning
+  another replaces it; global `PinnedComps`, saved in prefs, dropped when it leaves the meta).
+  Global Alt+W opens a `PopUp` window at the remembered position; `WS_EX_NOACTIVATE` +
+  `WM_MOUSEACTIVATE → MA_NOACTIVATE` keep clicks from stealing focus from the game. Collapsed
+  (default) it is one strip (`pinned_comp_strip`): ⋮ drag grip, the final board cheapest first
+  (36 px portraits, ★★★ targets, carry items, names, hover cards), open / unpin / hide icons and
+  ˅. Expanded it adds `CompDetailView::new_compact` (`screens/comps/compact_detail_tabs.rs`): tabs
+  Lên cấp (early + per-level boards, reusing `render_board_column`), Trang bị (`render_units_tab`),
+  Tộc/Hệ (`traits_section`), Số liệu (KPI tiles + `stats_sections`); details fetched by
+  `pinned_comp_detail_loader`. 600 px wide, height fitted to the content
+  (`pinned_window_fit_height`: measured in `on_children_prepainted`, resized with
+  `SWP_NOACTIVATE`, capped at 560 px then scrolls). Dev: `TFT_CAPTURE=1
+  TFT_OPEN_PINNED=1|expanded` (+ `TFT_COMPACT_TAB=0..3`) opens it off-screen for screenshots.
 
 ## Settings ("Cài đặt", `settings_view/`, `app_root_settings.rs`)
 

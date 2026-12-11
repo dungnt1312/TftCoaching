@@ -23,11 +23,19 @@ const BAD_AVG: f64 = 4.5;
 
 impl CompDetailView {
     pub(crate) fn render_traits_ranks_tab(&self, snapshot: &MetaSnapshot, comp: &MetaComp, d: &CompDetails, cx: &mut Context<Self>) -> Div {
-        let tk = tokens(cx);
-        let mut root = v_flex().flex_none().gap(px(16.));
+        v_flex()
+            .flex_none()
+            .gap(px(16.))
+            .children(self.traits_section(snapshot, d, cx))
+            .children(self.stats_sections(comp, d, cx))
+            .when(d.traits.is_empty() && d.ranks.is_empty() && d.final_levels.is_empty() && d.trends.is_empty(), |r| r.child(muted("Chưa có dữ liệu tộc hệ / rank cho đội hình này.", cx)))
+    }
 
-        if !d.traits.is_empty() {
-            root = root.child(section("Tộc / hệ (hạng TB theo số tướng)", cx).children(d.traits.iter().take(MAX_TRAITS).map(|t| {
+    /// "Tộc / hệ": placement per active tier of each trait (`None` without data).
+    pub(crate) fn traits_section(&self, snapshot: &MetaSnapshot, d: &CompDetails, cx: &App) -> Option<Div> {
+        let tk = tokens(cx);
+        (!d.traits.is_empty()).then(|| {
+            section("Tộc / hệ (hạng TB theo số tướng)", cx).children(d.traits.iter().take(MAX_TRAITS).map(|t| {
                 h_flex()
                     .flex_none()
                     .gap(px(10.))
@@ -62,12 +70,17 @@ impl CompDetailView {
                             format!("{units} tướng: hạng TB {}, {} trận", avg_place(l.avg_place), fmt_games(l.games)),
                         )
                     })))
-            })));
-        }
+            }))
+        })
+    }
 
+    /// Rank table, level distribution and daily trend ("Số liệu").
+    pub(crate) fn stats_sections(&self, comp: &MetaComp, d: &CompDetails, cx: &App) -> Vec<Div> {
+        let tk = tokens(cx);
+        let mut out = Vec::new();
         if !d.ranks.is_empty() {
             let max_pick = d.ranks.iter().map(|r| r.pick_rate).fold(0., f64::max);
-            root = root.child(section("Theo rank (tỉ lệ chọn · hạng TB)", cx).children(d.ranks.iter().map(|r| {
+            out.push(section("Theo rank (tỉ lệ chọn · hạng TB)", cx).children(d.ranks.iter().map(|r| {
                 h_flex()
                     .flex_none()
                     .gap(px(10.))
@@ -79,9 +92,7 @@ impl CompDetailView {
             })));
         }
 
-        for block in self.render_stats_extras(comp, d, cx) {
-            root = root.child(block);
-        }
-        root.when(d.traits.is_empty() && d.ranks.is_empty() && d.final_levels.is_empty() && d.trends.is_empty(), |r| r.child(muted("Chưa có dữ liệu tộc hệ / rank cho đội hình này.", cx)))
+        out.extend(self.render_stats_extras(comp, d, cx));
+        out
     }
 }

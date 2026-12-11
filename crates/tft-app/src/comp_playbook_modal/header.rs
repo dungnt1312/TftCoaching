@@ -6,7 +6,7 @@ use crate::comp_view_parts::tier_badge;
 use crate::design_tokens::{text_size, tokens};
 use crate::format_helpers::{avg_place, fmt_games, pct1};
 use crate::pinned_comps_state::{is_pinned, toggle_pinned};
-use crate::pinned_comps_window::{HOTKEY_LABEL, MAX_PINNED};
+use crate::pinned_comps_window::HOTKEY_LABEL;
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, button_icon, ui_button};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex};
@@ -49,9 +49,9 @@ impl CompPlaybookModal {
         let s = &comp.stats;
         let pinned = is_pinned(&comp.id, cx);
         let pin_tip: SharedString = if pinned {
-            format!("Bỏ khỏi cửa sổ mini ({HOTKEY_LABEL})").into()
+            format!("Bỏ ghim khỏi cửa sổ trong game ({HOTKEY_LABEL})").into()
         } else {
-            format!("Hiện trong cửa sổ mini luôn nổi trên game — {HOTKEY_LABEL} để bật/tắt (tối đa {MAX_PINNED})").into()
+            format!("Ghim lên cửa sổ trong game — {HOTKEY_LABEL} để bật/tắt (thay đội đang ghim)").into()
         };
         let (pin_id, page_id) = (comp.id.clone(), comp.id.clone());
         let buttons = h_flex()

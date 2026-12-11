@@ -69,13 +69,13 @@ pub fn stat_cell(label: &str, value: String, color: Option<Hsla>, width: f32, cx
 /// Pin / unpin icon button for the mini window (shared list in `pinned_comps_state`).
 pub fn pin_icon_button(comp_id: &str, cx: &App) -> Stateful<Div> {
     use crate::pinned_comps_state::{is_pinned, toggle_pinned};
-    use crate::pinned_comps_window::{HOTKEY_LABEL, MAX_PINNED};
+    use crate::pinned_comps_window::HOTKEY_LABEL;
     let pinned = is_pinned(comp_id, cx);
     let variant = if pinned { IconButtonVariant::Secondary } else { IconButtonVariant::Ghost };
     let tip: SharedString = if pinned {
-        format!("Bỏ ghim khỏi cửa sổ mini ({HOTKEY_LABEL})").into()
+        format!("Bỏ ghim khỏi cửa sổ trong game ({HOTKEY_LABEL})").into()
     } else {
-        format!("Ghim vào cửa sổ mini luôn nổi trên game — {HOTKEY_LABEL} để bật/tắt (tối đa {MAX_PINNED})").into()
+        format!("Ghim lên cửa sổ trong game — {HOTKEY_LABEL} để bật/tắt (thay đội đang ghim)").into()
     };
     let id = comp_id.to_string();
     ui_icon_button(SharedString::from(format!("comp-pin-{comp_id}")), "pushpin", variant, ButtonSize::Sm, false, false, cx)

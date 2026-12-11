@@ -3,6 +3,7 @@
 
 pub mod comp_augments_view;
 pub mod comp_detail_view;
+pub mod compact_detail_tabs;
 pub mod comp_row;
 pub mod comp_row_board_actions;
 pub mod comp_search_dropdown;
