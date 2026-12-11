@@ -4,7 +4,7 @@ members = ["crates/tft-core", "crates/tft-app"]
 
 [workspace.package]
 edition = "2024"
-version = "0.1.0"
+version = "0.2.0"
 
 [profile.dev]
 # Deps optimized so GPUI renders smoothly in debug builds.
