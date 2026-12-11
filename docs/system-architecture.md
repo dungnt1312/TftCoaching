@@ -203,7 +203,7 @@ Works over TFT in borderless/windowed mode, not exclusive fullscreen.
 - **Player history is app-wide** (`player_history_cache.rs`, a gpui Global): last searched player's
   matches, `fetch_profile` (10 min disk cache) + 5 min reuse in memory, dropped on a season change.
 - **Modal** (`comp_playbook_modal/`): `NavTarget::Comp(id)` from anywhere (hover cards, palette, chat,
-  pinned window, a comps page row / its "Triển khai" button / Enter) opens it over the page. Fixed header
+  pinned window, a comps page row click / Enter) opens it over the page. Fixed header
   (levelling, difficulty, "Tình huống", lock badge, stats, Hỏi AI, Ghim, Xem trên trang Đội hình, ✕), body = the shared view. It also hosts champion / item /
   trait / augment cards (`entity_modal_view.rs`) with "← Quay lại". Scrim below the app header; panel
   min(1120, 94%) x 92%.
@@ -510,7 +510,7 @@ checkbox list with emblems that stays open while ticking, hidden in Double Up), 
 - **Row** (`comp_row.rs`, `comp_row_parts.rs`, `comp_row_units.rs`): tier-coloured bar + badge, title + trend,
   levelling chip, difficulty chip, lock count; trait badges over units; stat columns; MetaTFT-style icon actions at the
   top right: copy share code + import into Xếp đội hình (`comp_row_board_actions.rs`, board from
-  `tft_core::team_planner_comp_board::comp_board`: row order, 3★/2★, carry items), deploy, ask AI
+  `tft_core::team_planner_comp_board::comp_board`: row order, 3★/2★, carry items), ask AI
   (`ask_ai_prompt.rs`), pin; chevron › at the bottom right on one-line rows. `selected` = keyboard cursor / last opened (accent border). List width
   is measured by a `canvas` (`area_width`) for one-line vs two-line rows.
 - **Detail tabs** (shown in the "Triển khai" modal): underline-style tab strip (`detail_tabs.rs`, labels as MetaTFT VN,

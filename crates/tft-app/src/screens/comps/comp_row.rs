@@ -6,7 +6,7 @@ use super::ask_ai_prompt::ask_ai_icon_button;
 use super::comp_row_parts::{difficulty_chip, grade_color, levelling_chip, pin_icon_button, stat_cell};
 use super::comp_row_units::{board_width, row_board};
 use super::detail_widgets::{pill, trend_arrow};
-use super::hub_row_parts::{deploy_icon_button, lock_badge};
+use super::hub_row_parts::lock_badge;
 use crate::comp_view_parts::{tier_badge, tier_color};
 use crate::design_tokens::{radius, tokens};
 use crate::format_helpers::{avg_place, pct};
@@ -20,9 +20,9 @@ use tft_core::meta_snapshot::MetaSnapshot;
 /// Fixed widths of the left (identity) block and the stat columns.
 const TITLE_W: f32 = 196.;
 const STAT_W: f32 = 56.;
-/// Row action icons: five 24px icon buttons and the gaps between them.
+/// Row action icons: four 24px icon buttons and the gaps between them.
 const ACTION_GAP: f32 = 2.;
-const ACTIONS_W: f32 = 5. * 24. + 4. * ACTION_GAP;
+const ACTIONS_W: f32 = 4. * 24. + 3. * ACTION_GAP;
 /// Below this list-area width a two-line row also drops the pick-rate and win-rate columns.
 const NARROW_STATS_BELOW: f32 = 900.;
 /// Everything on a one-line row except the board: tier bar 4 + padding 24 + identity (TITLE_W + 42)
@@ -81,14 +81,13 @@ impl CompsScreen {
             .when(!narrow_stats, |d| d.child(stat_cell("Tỉ lệ chọn", format!("{:.2}", comp.pick_rate), None, STAT_W + 8., cx)))
             .when(!narrow_stats, |d| d.child(stat_cell("Tỉ lệ thắng", pct(stats.win), Some(grade_color(stats.win, 0.12, 0.09, true, cx)), STAT_W + 8., cx)))
             .child(stat_cell("Top 4", pct(stats.top4), None, STAT_W, cx));
-        // MetaTFT-style actions: a row of small icons (copy code, import to builder, deploy, ask AI, pin) at the top right; on a
-        // one-line row a chevron at the bottom right hints that the row opens the comp.
+        // MetaTFT-style actions: a row of small icons (copy code, import to builder, ask AI, pin) at the top right; on a
+        // one-line row a chevron at the bottom right hints that the row itself opens the comp.
         let icons = h_flex()
             .flex_none()
             .items_center()
             .gap(px(ACTION_GAP))
             .children(self.board_action_icons(index, &comp.id, cx))
-            .child(deploy_icon_button("row", &comp.id, cx))
             .child(ask_ai_icon_button("row", &comp.id, &comp.title, cx))
             .child(pin_icon_button(&comp.id, cx));
         let actions = if compact {

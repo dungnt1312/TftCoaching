@@ -1,28 +1,13 @@
-//! Small widgets that make "Đội hình" the hub: the "Triển khai" icon button (opens the game-plan
-//! modal), the lock badge of comps that need unlocking, and the "see in Đội hình" link button the
+//! Small widgets that make "Đội hình" the hub: the lock badge of comps that need unlocking, and the "see in Đội hình" link button the
 //! Units / Items / Traits / Starting-components pages use.
 
 use crate::app_navigation::{NavTarget, navigate};
 use crate::design_tokens::{radius, text_size, tokens};
-use crate::ui::ui_button::{ButtonSize, ButtonVariant, IconButtonVariant, button_icon, ui_button, ui_icon_button};
+use crate::ui::ui_button::{ButtonSize, ButtonVariant, button_icon, ui_button};
 use gpui_kit::component::h_flex;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use tft_core::comp_quick_filter::CompQuickFilter;
 use tft_core::meta_snapshot::{MetaComp, MetaSnapshot};
-
-/// Icon "Triển khai" button (MetaTFT-style row action): opens the comp's game plan. Stops the click
-/// from also selecting the list row it sits on.
-pub fn deploy_icon_button(scope: &str, comp_id: &str, cx: &App) -> Stateful<Div> {
-    let target = NavTarget::Comp(comp_id.to_string());
-    ui_icon_button(SharedString::from(format!("{scope}-deploy-{comp_id}")), "play", IconButtonVariant::Ghost, ButtonSize::Sm, false, false, cx)
-        .tooltip(|window, cx| Tooltip::new("Triển khai — mở kế hoạch chơi (Shift+Enter)").build(window, cx))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            navigate(target.clone(), cx);
-        })
-}
 
 /// Number of units of `comp` that must be unlocked in-game before they show up in the shop.
 pub fn locked_unit_count(snapshot: &MetaSnapshot, comp: &MetaComp) -> usize {
