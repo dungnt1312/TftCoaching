@@ -60,6 +60,8 @@ pub struct AppRoot {
     pub(crate) builder_open: bool,
     /// Self-update check / banner / download (`app_update_ui`).
     pub(crate) update: crate::app_update_ui::AppUpdate,
+    /// A match is running: launcher instead of the big window (`in_game_mode`).
+    pub(crate) in_game: crate::in_game_mode::InGameMode,
 }
 
 impl AppRoot {
@@ -104,6 +106,7 @@ impl AppRoot {
             settings_open: false,
             builder_open: std::env::var("TFT_OPEN_BUILDER").is_ok_and(|v| v == "1"), // dev aid (screenshots)
             update: Default::default(),
+            in_game: Default::default(),
         };
         root.start_update_check(false, cx);
         if root.pinned {
@@ -111,6 +114,7 @@ impl AppRoot {
         }
         window.focus(&root.focus, cx);
         root.listen_navigation(window, cx);
+        crate::in_game_mode::watch(window, cx);
         // Dev aid (screenshots): TFT_OPEN_SETTINGS=appearance|account|ai|shortcuts|data opens Cài đặt.
         if let Some(section) = crate::settings_view::SettingsSection::from_dev_env() {
             root.open_settings(section, window, cx);

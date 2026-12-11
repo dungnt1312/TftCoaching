@@ -180,6 +180,16 @@ Works over TFT in borderless/windowed mode, not exclusive fullscreen.
   (`pinned_window_fit_height`: measured in `on_children_prepainted`, resized with
   `SWP_NOACTIVATE`, capped at 560 px then scrolls). Dev: `TFT_CAPTURE=1
   TFT_OPEN_PINNED=1|expanded` (+ `TFT_COMPACT_TAB=0..3`) opens it off-screen for screenshots.
+- **In-game mode** (`in_game_mode.rs`, `in_game/*`): like MetaTFT. Every 2 s `game_window_probe`
+  looks for the match window (class `RiotWindowClass`, exists only during a match). When one
+  starts on the monitor the app is on, the main window is minimized (placement saved), a 58×44
+  topmost no-activate launcher (⋮ grip + logo) opens 200 px left of the game's top-right corner
+  (position kept for the next match) and the pinned comp window opens if a comp is pinned. The
+  logo or Alt+Q shows the app centered over the game at 1300×700 (≤ 90 % of it, topmost) or
+  minimizes it again. When the match ends the launcher closes and the saved placement comes back
+  (still minimized, user's "always on top" restored). App on another monitor: nothing changes.
+  Native moves are posted (`spawn_in`) so they never run inside a GPUI update. Dev:
+  `TFT_CAPTURE=1 TFT_OPEN_LAUNCHER=1` opens the launcher off-screen.
 
 ## Settings ("Cài đặt", `settings_view/`, `app_root_settings.rs`)
 
@@ -482,7 +492,7 @@ hình" loads the board + emblems into the builder. Dev: `TFT_SMEECH_PINS=Lucian,
 
 ## Alt-tab lookup UX
 
-- Alt+Q (global): show the app and open quick search / minimize back to the game.
+- Alt+Q (global): show the app and open quick search / minimize back to the game; during a match it shows / hides the app over the game (`in_game_mode`).
 - Alt+W (global): show / hide the pinned-comps mini window (`global_hotkey.rs`).
 - Quick search (`command_palette.rs`, Ctrl+K / Ctrl+F / header box): comps, champions, items
   (also by component names), traits, augments, pages; accent-insensitive (`tft_core::text_search`).

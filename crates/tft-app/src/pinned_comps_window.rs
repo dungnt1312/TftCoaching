@@ -19,6 +19,8 @@ mod pinned_window_origin;
 
 // Public entry point for the owner (`app_root_pinned`).
 pub use pinned_window_controller::PinnedWindow;
+/// Same never-activating setup for the in-game launcher window.
+pub(crate) use pinned_window_no_activate::apply as apply_no_activate;
 
 use crate::design_tokens::{text_size, tokens};
 use crate::screens::comps_screen::comps::comp_detail_view::CompDetailView;

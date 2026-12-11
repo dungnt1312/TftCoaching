@@ -31,6 +31,7 @@ mod game_icons;
 mod hex_board_shape;
 mod global_hotkey;
 mod overlay_window;
+mod in_game_mode;
 mod pinned_comps_state;
 mod player_history_cache;
 mod pinned_comps_window;

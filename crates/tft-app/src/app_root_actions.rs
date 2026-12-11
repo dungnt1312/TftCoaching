@@ -203,6 +203,10 @@ impl AppRoot {
 
     /// Alt+Q (global): bring the app to the front, or minimize it back to the game.
     pub(crate) fn toggle_main_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // During a match Alt+Q shows / hides the app over the game, like the launcher logo.
+        if self.in_game.active() {
+            return self.toggle_in_game_app(window, cx);
+        }
         let showing = !window.is_window_active();
         crate::window_behavior::toggle_main_window(window);
         if showing {
