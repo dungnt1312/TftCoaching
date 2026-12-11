@@ -6721,7 +6721,7 @@ dependencies = [
 
 [[package]]
 name = "tft-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6738,7 +6738,7 @@ dependencies = [
 
 [[package]]
 name = "tft-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
