@@ -11,7 +11,7 @@ use tft_core::player_profile::{fetch_profile, save_last_search};
 use tft_core::player_search_history_store::record_search;
 use tft_core::player_profile_insights::{filter_matches, insights};
 use tft_core::owner_player::owner_player;
-use tft_core::profile_icon_cache::{download_profile_icons, profile_icon_file};
+use tft_core::profile_icon_cache::{download_profile_icons, download_tacticians, profile_icon_file, tactician_file};
 use tft_core::rank_emblem_cache::{EmblemSize, download_emblems, emblem_file, tier_from_rank_text};
 
 impl PlayerScreen {
@@ -70,8 +70,10 @@ impl PlayerScreen {
                 if let LookupState::Result(profile, ..) = &screen.state {
                     let rank_text = profile.rank_text.clone();
                     let icon = profile.profile_icon_id;
+                    let tacticians: Vec<String> = profile.matches.iter().map(|m| m.tactician.clone()).filter(|t| !t.is_empty()).collect();
                     screen.fetch_emblems(&rank_text, cx);
                     screen.fetch_profile_icons(vec![icon], cx);
+                    screen.fetch_tacticians(tacticians, cx);
                 }
                 // Dev aid for off-screen screenshots: `TFT_PLAYER_EXPAND=1` opens the newest match
                 // (`=lobby` on its lobby tab).
@@ -121,6 +123,24 @@ impl PlayerScreen {
             return;
         }
         let task = cx.background_spawn(async move { download_emblems(tier) });
+        cx.spawn(async move |this, cx| {
+            if task.await > 0 {
+                this.update(cx, |_, cx| cx.notify()).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Downloads the match rows' tactician portraits not on disk yet (background; repaints when
+    /// any arrived). Until then the row shows the plain level badge.
+    pub(crate) fn fetch_tacticians(&mut self, mut uuids: Vec<String>, cx: &mut Context<Self>) {
+        uuids.sort_unstable();
+        uuids.dedup();
+        uuids.retain(|u| tactician_file(u).is_none());
+        if uuids.is_empty() {
+            return;
+        }
+        let task = cx.background_spawn(async move { download_tacticians(&uuids) });
         cx.spawn(async move |this, cx| {
             if task.await > 0 {
                 this.update(cx, |_, cx| cx.notify()).ok();

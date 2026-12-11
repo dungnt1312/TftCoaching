@@ -15,6 +15,7 @@ use tft_core::meta_snapshot::MetaSnapshot;
 use tft_core::match_analysis::board_value;
 use tft_core::player_history_insights::round_label;
 use tft_core::player_profile::{MatchUnit, PlayerMatch};
+use tft_core::profile_icon_cache::tactician_file;
 
 /// Board value drawn as a full bar (a strong late-game board; higher values cap the bar).
 const FULL_BOARD_VALUE: f32 = 160.;
@@ -74,7 +75,8 @@ pub(crate) fn render_match_row(snapshot: &MetaSnapshot, m: &PlayerMatch, now_ms:
         .w(px(LP_W))
         .items_center()
         .gap(px(2.))
-        .child(level_badge(m.level, cx))
+        // Room for the level badge hanging under the portrait.
+        .child(div().mb(px(6.)).child(tactician_portrait(m, cx)))
         .when_some(m.rating_after, |d, after| d.child(meta(format!("{} ĐNG", lp_in_division(after)))))
         .when_some(m.lp_delta, |d, delta| {
             d.child(
@@ -168,6 +170,48 @@ pub(crate) fn level_badge(level: u8, cx: &App) -> Div {
         .text_size(px(text_size::caption()))
         .font_weight(FontWeight::BOLD)
         .child(level.to_string())
+}
+
+/// Size of the tactician portrait in the match rows.
+const TACTICIAN_PX: f32 = 44.;
+
+/// MetaTFT's "PlayerMatchTactician": the little legend portrait (round, placement-coloured ring)
+/// with the final level in a small badge at its bottom; just the level badge until the picture
+/// is downloaded (or when the match has none).
+fn tactician_portrait(m: &PlayerMatch, cx: &App) -> Div {
+    let tk = tokens(cx);
+    let Some(path) = tactician_file(&m.tactician) else { return level_badge(m.level, cx) };
+    div()
+        .relative()
+        .flex_none()
+        .size(px(TACTICIAN_PX))
+        .child(
+            div()
+                .size_full()
+                .rounded_full()
+                .overflow_hidden()
+                .border_2()
+                .border_color(placement_color(m.placement))
+                .bg(tk.fill_secondary)
+                .child(img(path).size_full().rounded_full().object_fit(ObjectFit::Cover)),
+        )
+        .child(
+            div()
+                .absolute()
+                .bottom(px(-6.))
+                .left(px((TACTICIAN_PX - 20.) / 2.))
+                .flex()
+                .size(px(20.))
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .border_1()
+                .border_color(tk.border_strong)
+                .bg(tk.surface)
+                .text_size(px(text_size::micro()))
+                .font_weight(FontWeight::BOLD)
+                .child(m.level.to_string()),
+        )
 }
 
 /// One board unit: stars above, champion icon, up to 3 tiny item icons below.

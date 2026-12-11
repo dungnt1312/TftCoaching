@@ -44,6 +44,8 @@ pub struct PlayerMatch {
     pub traits: Vec<(String, u8)>,
     /// Round the player was eliminated in (or the last round played); 0 when unknown.
     pub last_round: u8,
+    /// Little legend (tactician) id the player used, a UUID; empty when unknown. Cosmetic only.
+    pub tactician: String,
     /// Riot match id ("VN2_1667224643"); empty when unknown.
     pub match_id: String,
     /// MetaTFT's full match JSON (whole lobby), e.g. "https://matches3.metatft.com/VN2_1.json".
@@ -319,6 +321,7 @@ impl From<RawMatch> for PlayerMatch {
             duration_s: m.game_duration,
             level: m.summary.level,
             last_round: m.summary.last_round,
+            tactician: m.summary.little_legend,
             lobby_rating: m.avg_rating,
             units: m
                 .summary

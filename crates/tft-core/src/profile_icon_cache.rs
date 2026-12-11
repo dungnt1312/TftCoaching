@@ -1,8 +1,11 @@
-//! League profile icons (the round picture MetaTFT shows in the profile card and in its search
-//! suggestions), downloaded once from MetaTFT's CDN into `<cache>/icons/profile/<id>.png` and
-//! rendered from disk. The UI never waits on the network: it asks `profile_icon_file` (a memoized
-//! disk check) and shows a placeholder until a background `download_profile_icons` saved the file.
-//! A failed download is not retried in the same run (icons are cosmetic).
+//! Player pictures from MetaTFT's CDN, downloaded once and rendered from disk:
+//! - League profile icons (profile card, search suggestions) → `<cache>/icons/profile/<id>.png`;
+//! - little legend (tactician) portraits of the match rows → `<cache>/icons/tactician/<uuid>.png`.
+//!
+//! The UI never waits on the network: it asks `profile_icon_file` / `tactician_file` (a memoized
+//! disk check) and shows a placeholder until a background `download_profile_icons` /
+//! `download_tacticians` saved the file. A failed download is not retried in the same run
+//! (pictures are cosmetic).
 
 use crate::meta_cache_store::cache_dir;
 use std::collections::{HashMap, HashSet};
@@ -10,92 +13,138 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const CDN: &str = "https://cdn.metatft.com/file/metatft/profileicons";
+const CDN: &str = "https://cdn.metatft.com/file/metatft";
 /// A file seen absent is re-checked on disk at most this often (the UI asks every frame).
 const ABSENT_RECHECK: Duration = Duration::from_secs(2);
 
-#[derive(Default)]
-struct IconMemo {
-    present: HashSet<u32>,
-    absent_checked: HashMap<u32, Instant>,
-    /// Ids whose download failed this run (not asked again).
-    failed: HashSet<u32>,
+/// One picture: (cache folder, file stem). Built only by `profile` / `tactician`, so the stem is
+/// always safe as a file name.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+struct Picture {
+    folder: &'static str,
+    stem: String,
 }
 
-static MEMO: Mutex<Option<IconMemo>> = Mutex::new(None);
-
-fn with_memo<T>(f: impl FnOnce(&mut IconMemo) -> T) -> T {
-    let mut guard = MEMO.lock().unwrap_or_else(|e| e.into_inner());
-    f(guard.get_or_insert_with(IconMemo::default))
-}
-
-/// MetaTFT CDN address of an icon.
-pub fn profile_icon_url(id: u32) -> String {
-    format!("{CDN}/profileicon{id}.png")
-}
-
-/// Where icon `id` lives on disk (it may not be downloaded yet).
-pub fn profile_icon_path(id: u32) -> PathBuf {
-    cache_dir().join("icons").join("profile").join(format!("{id}.png"))
-}
-
-/// The icon file when it is already on disk, else `None`. Id 0 (unknown) never has one.
-pub fn profile_icon_file(id: u32) -> Option<PathBuf> {
-    if id == 0 {
-        return None;
+impl Picture {
+    fn profile(id: u32) -> Option<Picture> {
+        (id != 0).then(|| Picture { folder: "profile", stem: id.to_string() })
     }
+
+    /// Tactician ids are UUIDs: only hex digits and '-' are accepted (no path tricks).
+    fn tactician(uuid: &str) -> Option<Picture> {
+        let uuid = uuid.trim().to_ascii_lowercase();
+        let valid = (8..=64).contains(&uuid.len()) && uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+        valid.then(|| Picture { folder: "tactician", stem: uuid })
+    }
+
+    fn url(&self) -> String {
+        match self.folder {
+            "profile" => format!("{CDN}/profileicons/profileicon{}.png", self.stem),
+            _ => format!("{CDN}/tacticians/{}.png", self.stem),
+        }
+    }
+
+    fn path(&self) -> PathBuf {
+        cache_dir().join("icons").join(self.folder).join(format!("{}.png", self.stem))
+    }
+}
+
+#[derive(Default)]
+struct Memo {
+    present: HashSet<Picture>,
+    absent_checked: HashMap<Picture, Instant>,
+    /// Pictures whose download failed this run (not asked again).
+    failed: HashSet<Picture>,
+}
+
+static MEMO: Mutex<Option<Memo>> = Mutex::new(None);
+
+fn with_memo<T>(f: impl FnOnce(&mut Memo) -> T) -> T {
+    let mut guard = MEMO.lock().unwrap_or_else(|e| e.into_inner());
+    f(guard.get_or_insert_with(Memo::default))
+}
+
+/// MetaTFT CDN address of a profile icon.
+pub fn profile_icon_url(id: u32) -> String {
+    Picture { folder: "profile", stem: id.to_string() }.url()
+}
+
+/// Where profile icon `id` lives on disk (it may not be downloaded yet).
+pub fn profile_icon_path(id: u32) -> PathBuf {
+    Picture { folder: "profile", stem: id.to_string() }.path()
+}
+
+/// The profile icon file when it is already on disk, else `None`. Id 0 (unknown) never has one.
+pub fn profile_icon_file(id: u32) -> Option<PathBuf> {
+    Picture::profile(id).and_then(file_on_disk)
+}
+
+/// The tactician portrait file when it is already on disk, else `None` (also for a bad id).
+pub fn tactician_file(uuid: &str) -> Option<PathBuf> {
+    Picture::tactician(uuid).and_then(file_on_disk)
+}
+
+/// Downloads the profile icons not on disk yet (blocking: call from a background thread).
+/// Returns how many files were added.
+pub fn download_profile_icons(ids: &[u32]) -> usize {
+    download(ids.iter().filter_map(|&id| Picture::profile(id)).collect())
+}
+
+/// Downloads the tactician portraits not on disk yet (blocking: background thread only).
+pub fn download_tacticians(uuids: &[String]) -> usize {
+    download(uuids.iter().filter_map(|u| Picture::tactician(u)).collect())
+}
+
+fn file_on_disk(pic: Picture) -> Option<PathBuf> {
     let cached = with_memo(|m| {
-        if m.present.contains(&id) {
+        if m.present.contains(&pic) {
             Some(true)
-        } else if m.absent_checked.get(&id).is_some_and(|t| t.elapsed() < ABSENT_RECHECK) {
+        } else if m.absent_checked.get(&pic).is_some_and(|t| t.elapsed() < ABSENT_RECHECK) {
             Some(false)
         } else {
             None
         }
     });
+    let path = pic.path();
     let exists = cached.unwrap_or_else(|| {
-        let exists = profile_icon_path(id).exists();
+        let exists = path.exists();
         with_memo(|m| {
             if exists {
-                m.present.insert(id);
+                m.present.insert(pic);
             } else {
-                m.absent_checked.insert(id, Instant::now());
+                m.absent_checked.insert(pic, Instant::now());
             }
         });
         exists
     });
-    exists.then(|| profile_icon_path(id))
+    exists.then_some(path)
 }
 
-/// Downloads the icons not on disk yet (blocking: call from a background thread). Returns how
-/// many files were added.
-pub fn download_profile_icons(ids: &[u32]) -> usize {
-    let mut wanted: Vec<u32> = ids.iter().copied().filter(|&id| id != 0 && profile_icon_file(id).is_none()).collect();
-    wanted.sort_unstable();
+fn download(mut wanted: Vec<Picture>) -> usize {
+    wanted.sort_by(|a, b| (a.folder, &a.stem).cmp(&(b.folder, &b.stem)));
     wanted.dedup();
-    wanted.retain(|id| !with_memo(|m| m.failed.contains(id)));
+    wanted.retain(|p| file_on_disk(p.clone()).is_none() && !with_memo(|m| m.failed.contains(p)));
     if wanted.is_empty() {
         return 0;
     }
     let Ok(client) = crate::metatft_client::http_client() else { return 0 };
     let mut added = 0;
-    for id in wanted {
-        if fetch_one(&client, id) {
-            added += 1;
-            with_memo(|m| {
-                m.present.insert(id);
-            });
-        } else {
-            with_memo(|m| {
-                m.failed.insert(id);
-            });
-        }
+    for pic in wanted {
+        let ok = fetch_one(&client, &pic);
+        with_memo(|m| {
+            if ok {
+                m.present.insert(pic);
+            } else {
+                m.failed.insert(pic);
+            }
+        });
+        added += ok as usize;
     }
     added
 }
 
-fn fetch_one(client: &reqwest::blocking::Client, id: u32) -> bool {
-    let Ok(response) = client.get(profile_icon_url(id)).header("Accept", "image/png").send() else { return false };
+fn fetch_one(client: &reqwest::blocking::Client, pic: &Picture) -> bool {
+    let Ok(response) = client.get(pic.url()).header("Accept", "image/png").send() else { return false };
     if !response.status().is_success() {
         return false;
     }
@@ -104,7 +153,7 @@ fn fetch_one(client: &reqwest::blocking::Client, id: u32) -> bool {
     if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         return false;
     }
-    let path = profile_icon_path(id);
+    let path = pic.path();
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -120,11 +169,16 @@ mod tests {
     fn url_and_path_follow_the_id() {
         assert_eq!(profile_icon_url(1625), "https://cdn.metatft.com/file/metatft/profileicons/profileicon1625.png");
         assert!(profile_icon_path(7).ends_with("icons/profile/7.png") || profile_icon_path(7).ends_with("icons\\profile\\7.png"));
+        let t = Picture::tactician("5897AD9F-4665-4372-8f3e-6c878adb8918").unwrap();
+        assert_eq!(t.url(), "https://cdn.metatft.com/file/metatft/tacticians/5897ad9f-4665-4372-8f3e-6c878adb8918.png");
     }
 
     #[test]
-    fn unknown_id_has_no_file_and_no_download() {
+    fn unknown_or_unsafe_ids_have_no_file_and_no_download() {
         assert_eq!(profile_icon_file(0), None);
         assert_eq!(download_profile_icons(&[0, 0]), 0);
+        assert_eq!(tactician_file("../../evil"), None);
+        assert_eq!(tactician_file(""), None);
+        assert_eq!(download_tacticians(&["..\\x".to_string()]), 0);
     }
 }

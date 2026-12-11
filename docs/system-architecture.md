@@ -321,7 +321,9 @@ the item among their most built ones).
   open): placement + queue, time, length · last round (lobby rank = tooltip); level badge over LP
   after + ±; board value (gold value of the board, bar in the placement colour); traits as
   tier-coloured chips (`player_trait_tier_badge`: bronze / silver / gold / chromatic / unique,
-  sorted like MetaTFT) over units. Augments and little legends (tacticians) never parsed.
+  sorted like MetaTFT) over units; the looked-up player's tactician portrait (`summary.little_legend` UUID →
+  MetaTFT CDN `tacticians/<uuid>.png` → `icons/tactician/<uuid>.png` via `profile_icon_cache`) with
+  the level badge under it. Augments never parsed.
 - Match modal (`player_match_modal`, click a row; ✕ / Esc / outside click closes; as tall as its
   content, max 90%): header = placement badge, "Hạng N · queue" + LP, one meta line, icon actions
   (copy summary / copy id / MetaTFT) + primary "Hỏi AI phân tích trận"; the final board on a subtle

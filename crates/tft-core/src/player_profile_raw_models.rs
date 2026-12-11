@@ -1,6 +1,7 @@
 //! Raw MetaTFT profile response (`/public/profile/lookup_by_riotid`). Lenient: every field may be
-//! missing or null. Augments, little legends and other players' ids are deliberately never read
-//! (Riot TOS) — `player_profile` normalizes what is left.
+//! missing or null. Augments and other players' ids are deliberately never read (Riot TOS); the
+//! looked-up player's own little legend (cosmetic portrait) is read since 2026-12, at the owner's
+//! request, to match MetaTFT's match rows — `player_profile` normalizes what is left.
 
 use crate::metatft_raw_models::null_as_default;
 use serde::Deserialize;
@@ -115,6 +116,9 @@ pub(crate) struct RawSummary {
     pub level: u8,
     #[serde(default, deserialize_with = "null_as_default")]
     pub last_round: u8,
+    /// The player's own little legend (tactician) UUID, shown as the match row's portrait.
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub little_legend: String,
     #[serde(default, deserialize_with = "null_as_default")]
     pub units: Vec<RawUnit>,
     #[serde(default, deserialize_with = "null_as_default")]
