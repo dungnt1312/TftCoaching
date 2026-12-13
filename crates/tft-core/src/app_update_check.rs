@@ -2,7 +2,8 @@
 //! generic User-Agent) at most once every `CHECK_EVERY_MS`, compares its tag with the running
 //! version (semver, `v` prefix optional) and picks the `*-portable.exe` asset plus its `.sha256`.
 //! The last check time, the auto-check switch and a dismissed version live in
-//! `%APPDATA%\TftCoaching\update-state.json`. Installing is `app_update_install`.
+//! `%APPDATA%\TftCoaching\update-state.json`, with the ETag of an "up to date" answer (sent as
+//! `If-None-Match`; a 304 costs no API quota). Installing is `app_update_install`.
 
 use crate::meta_cache_store::cache_dir;
 use anyhow::{Context, Result};
@@ -14,6 +15,8 @@ pub const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/dungnt1312/Tf
 pub const CHECK_EVERY_MS: u64 = 6 * 60 * 60 * 1000;
 /// After a failed automatic check (offline, rate limit) the next one is due in 15 minutes.
 pub const RETRY_AFTER_ERROR_MS: u64 = 15 * 60 * 1000;
+/// Minimum gap between two manual "Kiểm tra ngay" checks.
+pub const MANUAL_CHECK_MIN_GAP_MS: u64 = 60 * 1000;
 const USER_AGENT: &str = "TftCoaching-updater";
 
 /// `major.minor.patch` of a tag like `v1.2.3` / `1.2.3` (a `-pre` / `+build` suffix is ignored).
@@ -136,23 +139,49 @@ pub fn http_client_with(https_only: bool) -> Result<reqwest::blocking::Client> {
         .context("không tạo được HTTP client")
 }
 
-/// GitHub's latest (non-prerelease) release. Errors (offline, rate limit) are for the caller to
-/// drop silently on automatic checks.
-pub fn fetch_latest() -> Result<GhRelease> {
-    let response = http_client()?
-        .get(LATEST_RELEASE_URL)
-        .header("Accept", "application/vnd.github+json")
-        .timeout(Duration::from_secs(15))
-        .send()
-        .context("không kết nối được GitHub")?;
-    let status = response.status();
-    anyhow::ensure!(status.is_success(), "GitHub trả về HTTP {status}");
-    response.json().context("dữ liệu release không đúng định dạng")
+/// What `releases/latest` answered.
+pub enum Fetched {
+    /// 304 to our `If-None-Match`: same release as when the ETag was stored (costs no API quota).
+    NotModified,
+    Modified { release: GhRelease, etag: Option<String> },
 }
 
-/// Fetches the latest release and compares it with `current`.
-pub fn check_for_update(current: &str) -> Result<UpdateCheck> {
-    Ok(check_release(&fetch_latest()?, current))
+/// GitHub's latest (non-prerelease) release. `etag` = a stored validator to send as
+/// `If-None-Match`. Errors (offline, rate limit) are for the caller to drop silently on
+/// automatic checks.
+pub fn fetch_latest(etag: Option<&str>) -> Result<Fetched> {
+    let mut request = http_client()?.get(LATEST_RELEASE_URL).header("Accept", "application/vnd.github+json").timeout(Duration::from_secs(15));
+    if let Some(etag) = etag {
+        request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+    }
+    let response = request.send().context("không kết nối được GitHub")?;
+    let status = response.status();
+    if status == reqwest::StatusCode::NOT_MODIFIED {
+        return Ok(Fetched::NotModified);
+    }
+    anyhow::ensure!(status.is_success(), "GitHub trả về HTTP {status}");
+    let etag = response.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(str::to_owned);
+    let release = response.json().context("dữ liệu release không đúng định dạng")?;
+    Ok(Fetched::Modified { release, etag })
+}
+
+/// Turns a fetch result into the check outcome plus the ETag to store for next time. The ETag is
+/// kept only while the answer is `UpToDate`: a 304 must never hide a newer release the user has
+/// not installed yet.
+pub fn interpret_fetch(fetched: Fetched, current: &str, known_etag: Option<&str>) -> (UpdateCheck, Option<String>) {
+    match fetched {
+        Fetched::NotModified => (UpdateCheck::UpToDate, known_etag.map(str::to_owned)),
+        Fetched::Modified { release, etag } => {
+            let check = check_release(&release, current);
+            let keep = matches!(check, UpdateCheck::UpToDate).then_some(etag).flatten();
+            (check, keep)
+        }
+    }
+}
+
+/// Fetches the latest release and compares it with `current`; returns the ETag to store.
+pub fn check_for_update(current: &str, known_etag: Option<&str>) -> Result<(UpdateCheck, Option<String>)> {
+    Ok(interpret_fetch(fetch_latest(known_etag)?, current, known_etag))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,15 +192,39 @@ pub struct UpdateState {
     pub last_check_ms: u64,
     /// Version the owner hid the banner for; not announced again.
     pub dismissed_version: Option<String>,
+    /// ETag of `releases/latest` from the last "up to date" answer, and the app version it was
+    /// stored for (a different running version must not trust it).
+    pub etag: Option<String>,
+    pub etag_app_version: Option<String>,
+    /// Start of the last "Kiểm tra ngay" (rate-limit friendliness).
+    pub last_manual_check_ms: u64,
 }
 
 impl Default for UpdateState {
     fn default() -> Self {
-        Self { auto_check: true, last_check_ms: 0, dismissed_version: None }
+        Self { auto_check: true, last_check_ms: 0, dismissed_version: None, etag: None, etag_app_version: None, last_manual_check_ms: 0 }
     }
 }
 
 impl UpdateState {
+    /// The stored ETag if it was recorded by this app version.
+    pub fn etag_for(&self, current: &str) -> Option<&str> {
+        (self.etag_app_version.as_deref() == Some(current)).then_some(self.etag.as_deref()).flatten()
+    }
+
+    pub fn remember_etag(&mut self, current: &str, etag: Option<String>) {
+        self.etag_app_version = etag.is_some().then(|| current.to_owned());
+        self.etag = etag;
+    }
+
+    /// Milliseconds left before a manual check is allowed again (0 = allowed now).
+    pub fn manual_check_wait_ms(&self, now_ms: u64) -> u64 {
+        if self.last_manual_check_ms == 0 {
+            return 0;
+        }
+        MANUAL_CHECK_MIN_GAP_MS.saturating_sub(now_ms.saturating_sub(self.last_manual_check_ms))
+    }
+
     /// An automatic check should run now (never checked yet, or the last one is 6 h old).
     pub fn auto_check_due(&self, now_ms: u64) -> bool {
         self.auto_check && (self.last_check_ms == 0 || now_ms.saturating_sub(self.last_check_ms) >= CHECK_EVERY_MS)

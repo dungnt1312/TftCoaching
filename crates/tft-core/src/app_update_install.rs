@@ -2,7 +2,8 @@
 //! 1. `download_update`: the portable exe goes to `<exe>.new` next to the running exe (same
 //!    volume, so the swap is a rename), then its SHA-256 must match the release's `.sha256`.
 //!    No total timeout: a stalled connection (no bytes for `stall_timeout`) or a dropped one is
-//!    retried, resuming with `Range: bytes=<done>-`; the download can be cancelled.
+//!    retried, resuming with `Range: bytes=<done>-`; the download can be cancelled. A `.new` that
+//!    already matches the hash is reused. Then `<exe>.new --self-check` must exit 0.
 //! 2. `swap_in`: running exe → `<exe>.old` (Windows allows renaming a running exe), `.new` → exe
 //!    path. A failure in between puts the old exe back.
 //! 3. The app starts the new exe and quits; if starting fails, `roll_back` restores the old one.
@@ -99,8 +100,50 @@ pub fn verify_sha256(path: &Path, expected: &str) -> Result<()> {
 /// Downloads the update next to `exe` (as `<exe>.new`) and checks its SHA-256.
 /// `on_progress(done, total)` is called while downloading (`total` 0 = unknown). Setting
 /// `cancel` aborts with [`Cancelled`] and removes the partial file.
+/// The hash-checked file must also start (`--self-check`) before it is returned; otherwise it is
+/// deleted and the error says why.
 pub fn download_update(info: &UpdateInfo, exe: &Path, cancel: &AtomicBool, on_progress: &mut dyn FnMut(u64, u64)) -> Result<PathBuf> {
-    download_update_with(&http_client()?, &DownloadOptions::default(), info, exe, cancel, on_progress)
+    let new = download_update_with(&http_client()?, &DownloadOptions::default(), info, exe, cancel, on_progress)?;
+    if let Err(err) = self_check(&new) {
+        let _ = std::fs::remove_file(&new);
+        return Err(err);
+    }
+    Ok(new)
+}
+
+/// How long the downloaded exe gets to answer `--self-check`.
+pub const SELF_CHECK_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Runs `new --self-check` hidden; it must exit with code 0 within [`SELF_CHECK_TIMEOUT`].
+/// Catches a build that is intact (hash ok) but cannot start (missing DLL, blocked by AV, ...).
+pub fn self_check(new: &Path) -> Result<()> {
+    run_self_check_with(new, &["--self-check"], SELF_CHECK_TIMEOUT)
+}
+
+/// `Command::new(path)` passes the full path as the application name, so a `<exe>.new` file
+/// without an `.exe` extension starts fine on Windows.
+pub fn run_self_check_with(program: &Path, args: &[&str], timeout: Duration) -> Result<()> {
+    let mut command = std::process::Command::new(program);
+    command.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = command.spawn().context("bản mới không chạy được (không khởi động được tiến trình)")?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait().context("không theo dõi được bản mới khi tự kiểm tra")? {
+            Some(status) if status.success() => return Ok(()),
+            Some(status) => anyhow::bail!("bản mới tự kiểm tra thất bại ({status})"),
+            None if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                anyhow::bail!("bản mới không phản hồi khi tự kiểm tra (quá {} giây)", timeout.as_secs());
+            }
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
 }
 
 /// How one download attempt ended.
@@ -130,6 +173,12 @@ pub fn download_update_with(
     let expected = parse_sha256(&sha_text).context("file .sha256 không hợp lệ")?;
 
     let target = new_path(exe);
+    // A `.new` left by an earlier attempt that already matches the release: nothing to download.
+    if target.is_file() && verify_sha256(&target, &expected).is_ok() {
+        let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+        on_progress(size, size);
+        return Ok(target);
+    }
     let result = download_with_resume(client, opts, info, &target, cancel, on_progress).and_then(|()| {
         // Flush to disk before the swap: a power cut right after restart must not leave a zero-filled exe.
         std::fs::OpenOptions::new().write(true).open(&target).and_then(|f| f.sync_all()).with_context(|| format!("không ghi được {}", target.display()))?;
@@ -282,13 +331,18 @@ pub fn discard_download(exe: &Path) {
 /// Puts `new` at `exe`'s path, keeping the running exe as `<exe>.old`. On failure the old exe is
 /// back at `exe`; if even that fails, the error says where the old exe is.
 pub fn swap_in(exe: &Path, new: &Path) -> Result<()> {
+    swap_in_with(exe, new, &|from, to| std::fs::rename(from, to))
+}
+
+/// `swap_in` with an injectable rename (tests make the restore step fail).
+pub fn swap_in_with(exe: &Path, new: &Path, rename: &dyn Fn(&Path, &Path) -> std::io::Result<()>) -> Result<()> {
     let old = old_path(exe);
     if old.exists() {
         std::fs::remove_file(&old).with_context(|| format!("không xoá được {}", old.display()))?;
     }
-    std::fs::rename(exe, &old).context("không đổi tên được exe đang chạy")?;
-    if let Err(err) = std::fs::rename(new, exe) {
-        return match std::fs::rename(&old, exe) {
+    rename(exe, &old).context("không đổi tên được exe đang chạy")?;
+    if let Err(err) = rename(new, exe) {
+        return match rename(&old, exe) {
             Ok(()) => Err(err).context("không đặt được exe mới"),
             Err(restore) => Err(anyhow::anyhow!(
                 "không đặt được exe mới ({err}) và không khôi phục được exe cũ ({restore}); bản cũ nằm ở {}",

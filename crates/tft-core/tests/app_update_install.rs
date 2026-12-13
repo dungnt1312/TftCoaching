@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tft_core::app_update_check::{UpdateInfo, http_client_with};
 use tft_core::app_update_install::{
-    Cancelled, DownloadOptions, bad_path, cleanup_after_update, download_update_with, new_path, old_path, parse_sha256, roll_back, sha256_file, swap_in, verify_sha256,
+    Cancelled, DownloadOptions, bad_path, cleanup_after_update, download_update_with, new_path, old_path, parse_sha256, roll_back, sha256_file, swap_in, swap_in_with, verify_sha256,
 };
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
@@ -349,6 +349,70 @@ fn swap_roll_back_and_cleanup() {
     cleanup_after_update(&exe);
     assert!(!old_path(&exe).exists() && !new_path(&exe).exists() && !bad_path(&exe).exists());
     assert_eq!(std::fs::read(&exe).unwrap(), b"new build");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn verified_new_file_is_reused_without_downloading() {
+    let server = start_release_server(sample_exe(), vec![]);
+    let dir = temp_dir("reuse");
+    let exe = dir.join("TftCoaching.exe");
+    // A complete, matching `.new` from an earlier attempt: no request for the exe at all.
+    std::fs::write(new_path(&exe), sample_exe()).unwrap();
+    let mut last = (0, 0);
+    let new = download(&server, "good.sha256", &exe, &AtomicBool::new(false), &mut last).unwrap();
+    assert_eq!(std::fs::read(&new).unwrap(), sample_exe());
+    assert!(server.exe_requests.lock().unwrap().is_empty());
+    assert_eq!(last, (sample_exe().len() as u64, sample_exe().len() as u64));
+
+    // A `.new` that does not match is replaced by a fresh download.
+    std::fs::write(new_path(&exe), b"truncated").unwrap();
+    let new = download(&server, "good.sha256", &exe, &AtomicBool::new(false), &mut (0, 0)).unwrap();
+    assert_eq!(std::fs::read(&new).unwrap(), sample_exe());
+    assert_eq!(server.exe_requests.lock().unwrap().len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn swap_reports_a_failed_restore_and_where_the_old_exe_is() {
+    let dir = temp_dir("swap-restore-fail");
+    let exe = dir.join("TftCoaching.exe");
+    std::fs::write(&exe, b"old build").unwrap();
+    std::fs::write(new_path(&exe), b"new build").unwrap();
+    // Renaming `.new` into place and restoring `.old` both fail; only exe → `.old` works.
+    let rename = |from: &std::path::Path, to: &std::path::Path| {
+        if to == exe.as_path() { Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "locked")) } else { std::fs::rename(from, to) }
+    };
+    let err = swap_in_with(&exe, &new_path(&exe), &rename).unwrap_err();
+    let text = format!("{err:#}");
+    assert!(text.contains("không khôi phục được exe cũ") && text.contains(&old_path(&exe).display().to_string()), "{text}");
+    assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"old build"); // still recoverable by hand
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A `<exe>.new` file (no `.exe` extension) must start by its full path; exit code and timeout
+/// decide the outcome. `cmd.exe` stands in for the new build.
+#[cfg(windows)]
+#[test]
+fn self_check_runs_extensionless_file_and_judges_exit_code_and_timeout() {
+    use tft_core::app_update_install::run_self_check_with;
+    let cmd = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32").join("cmd.exe");
+    let dir = temp_dir("selfcheck");
+    let exe = dir.join("TftCoaching.exe");
+    let new = new_path(&exe); // TftCoaching.exe.new
+    std::fs::copy(&cmd, &new).unwrap();
+
+    run_self_check_with(&new, &["/c", "exit", "0"], Duration::from_secs(10)).unwrap();
+    let err = run_self_check_with(&new, &["/c", "exit", "3"], Duration::from_secs(10)).unwrap_err();
+    assert!(format!("{err:#}").contains("thất bại"), "{err:#}");
+    // Never answers: killed at the timeout.
+    let started = std::time::Instant::now();
+    let err = run_self_check_with(&new, &["/c", "ping", "-n", "30", "127.0.0.1", ">nul"], Duration::from_millis(500)).unwrap_err();
+    assert!(format!("{err:#}").contains("không phản hồi"), "{err:#}");
+    assert!(started.elapsed() < Duration::from_secs(8));
+    // Not an executable at all.
+    std::fs::write(&new, b"not an exe").unwrap();
+    assert!(run_self_check_with(&new, &[], Duration::from_secs(5)).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

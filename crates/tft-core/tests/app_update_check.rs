@@ -134,8 +134,58 @@ fn auto_check_every_six_hours_unless_off() {
 #[test]
 #[ignore]
 fn live_latest_release_has_portable_asset() {
-    let release = tft_core::app_update_check::fetch_latest().unwrap();
+    use tft_core::app_update_check::{Fetched, fetch_latest};
+    let Fetched::Modified { release, etag } = fetch_latest(None).unwrap() else { panic!("no ETag sent, 304 impossible") };
     let info = pick_portable(&release).expect("latest release has *-portable.exe + .sha256");
     println!("latest {} → {} ({} bytes)", release.tag_name, info.exe_name, info.exe_size);
     assert!(update_from(&release, "0.0.1").is_some());
+    // Sending the ETag back must give a 304 (no quota cost).
+    if let Some(etag) = etag {
+        assert!(matches!(fetch_latest(Some(&etag)).unwrap(), Fetched::NotModified));
+    }
+}
+
+#[test]
+fn etag_is_kept_only_for_an_up_to_date_answer() {
+    use tft_core::app_update_check::{Fetched, interpret_fetch};
+    let modified = |tag: &str, etag: &str| Fetched::Modified { release: release(tag, &["a-portable.exe", "a-portable.exe.sha256"]), etag: Some(etag.into()) };
+
+    // Same version as running: up to date, ETag stored.
+    let (check, etag) = interpret_fetch(modified("v0.2.0", "\"abc\""), "0.2.0", None);
+    assert_eq!(check, UpdateCheck::UpToDate);
+    assert_eq!(etag.as_deref(), Some("\"abc\""));
+    // A newer release: offered, and its ETag is NOT stored (a later 304 must not hide it).
+    let (check, etag) = interpret_fetch(modified("v0.3.0", "\"def\""), "0.2.0", Some("\"old\""));
+    assert!(matches!(check, UpdateCheck::Available(_)));
+    assert_eq!(etag, None);
+    // 304: up to date, the known ETag stays.
+    let (check, etag) = interpret_fetch(Fetched::NotModified, "0.2.0", Some("\"abc\""));
+    assert_eq!(check, UpdateCheck::UpToDate);
+    assert_eq!(etag.as_deref(), Some("\"abc\""));
+}
+
+#[test]
+fn etag_only_trusted_for_the_app_version_that_stored_it() {
+    let mut state = UpdateState::default();
+    assert_eq!(state.etag_for("0.2.0"), None);
+    state.remember_etag("0.2.0", Some("\"abc\"".into()));
+    assert_eq!(state.etag_for("0.2.0"), Some("\"abc\""));
+    assert_eq!(state.etag_for("0.1.0"), None);
+    state.remember_etag("0.2.0", None);
+    assert_eq!(state.etag_for("0.2.0"), None);
+    // Old state files without the new fields still load.
+    let old: UpdateState = serde_json::from_str(r#"{"last_check_ms":7}"#).unwrap();
+    assert_eq!((old.etag, old.last_manual_check_ms), (None, 0));
+}
+
+#[test]
+fn manual_check_needs_a_minute_between_checks() {
+    use tft_core::app_update_check::MANUAL_CHECK_MIN_GAP_MS;
+    let mut state = UpdateState::default();
+    assert_eq!(state.manual_check_wait_ms(5), 0);
+    state.last_manual_check_ms = 100_000;
+    assert_eq!(state.manual_check_wait_ms(100_000), MANUAL_CHECK_MIN_GAP_MS);
+    assert_eq!(state.manual_check_wait_ms(100_000 + 45_000), 15_000);
+    assert_eq!(state.manual_check_wait_ms(100_000 + MANUAL_CHECK_MIN_GAP_MS), 0);
+    assert_eq!(state.manual_check_wait_ms(50_000), MANUAL_CHECK_MIN_GAP_MS); // clock went backwards
 }

@@ -9,8 +9,11 @@
 //! - a bounded queue: if the UI falls behind, extra updates are dropped (GEP resends full state).
 
 use std::thread;
+use std::time::Duration;
 
 pub const BRIDGE_ADDR: &str = "127.0.0.1:47811";
+/// How long `start` keeps retrying a taken port (the previous process after a self-update).
+const BIND_RETRY_FOR: Duration = Duration::from_secs(5);
 /// GEP updates are small; anything bigger is not from the bridge.
 const MAX_BODY_BYTES: u64 = 512 * 1024;
 const QUEUE_CAPACITY: usize = 64;
@@ -43,11 +46,17 @@ fn origin_of(request: &tiny_http::Request) -> Option<String> {
 
 /// Starts the listener thread; `None` (with a log line) if the port is taken.
 pub fn start() -> Option<async_channel::Receiver<serde_json::Value>> {
-    let server = match tiny_http::Server::http(BRIDGE_ADDR) {
-        Ok(server) => server,
-        Err(err) => {
-            eprintln!("Không mở được cổng bridge {BRIDGE_ADDR}: {err}");
-            return None;
+    // Right after a self-update restart the old process may not have released the port yet:
+    // retry for a few seconds before giving up.
+    let started = std::time::Instant::now();
+    let server = loop {
+        match tiny_http::Server::http(BRIDGE_ADDR) {
+            Ok(server) => break server,
+            Err(err) if started.elapsed() >= BIND_RETRY_FOR => {
+                eprintln!("Không mở được cổng bridge {BRIDGE_ADDR}: {err}");
+                return None;
+            }
+            Err(_) => thread::sleep(Duration::from_millis(250)),
         }
     };
     let (tx, rx) = async_channel::bounded(QUEUE_CAPACITY);

@@ -26,9 +26,19 @@ pub fn ensure_single_instance() {
         if !already_running {
             return;
         }
-        if !wait_for_old || std::time::Instant::now() >= deadline {
+        if !wait_for_old {
             focus_running_instance();
             std::process::exit(0);
+        }
+        if std::time::Instant::now() >= deadline {
+            // The old process outlived the wait. If it still shows a window it did not quit after
+            // all: leave it as the one running app. If it has no window it is stuck shutting down;
+            // exiting here would leave no app at all once it dies, so run anyway (the old one
+            // cannot show anything any more).
+            if focus_running_instance() {
+                std::process::exit(0);
+            }
+            return;
         }
         if let Ok(handle) = created {
             let _ = unsafe { windows::Win32::Foundation::CloseHandle(handle) };
@@ -44,14 +54,16 @@ pub const UPDATED_FROM_ENV: &str = "TFT_UPDATED_FROM";
 pub fn ensure_single_instance() {}
 
 /// Restores (if minimized) and fronts the running instance's main window; best effort.
+/// Returns whether such a window exists.
 #[cfg(windows)]
-fn focus_running_instance() {
+fn focus_running_instance() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, IsIconic, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow};
     use windows::core::{HSTRING, PCWSTR};
     let title = HSTRING::from(MAIN_WINDOW_TITLE);
     unsafe {
-        let Ok(hwnd) = FindWindowW(PCWSTR::null(), &title) else { return };
+        let Ok(hwnd) = FindWindowW(PCWSTR::null(), &title) else { return false };
         let _ = ShowWindow(hwnd, if IsIconic(hwnd).as_bool() { SW_RESTORE } else { SW_SHOW });
         let _ = SetForegroundWindow(hwnd);
+        true
     }
 }

@@ -4,6 +4,7 @@
 //! new one and quit. The new exe waits for this one to release the single-instance lock
 //! (`single_instance_guard::UPDATED_FROM_ENV`) and deletes `<exe>.old` on start (`main`).
 
+use crate::app_assets::AppAssets;
 use crate::app_root::AppRoot;
 use crate::design_tokens::{radius, text_size, tokens};
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, IconButtonVariant, button_icon, ui_button, ui_icon_button};
@@ -49,19 +50,35 @@ impl AppRoot {
     /// Debug builds never check on their own (they are not release exes).
     pub(crate) fn start_update_check(&mut self, manual: bool, cx: &mut Context<Self>) {
         let now = tft_core::metatft_client::now_ms();
-        let state = UpdateState::load();
+        let mut state = UpdateState::load();
         if self.update.checking || (!manual && (cfg!(debug_assertions) || !state.auto_check_due(now))) {
             return;
         }
+        if manual {
+            // Rate-limit friendliness: at most one manual check a minute.
+            let wait_ms = state.manual_check_wait_ms(now);
+            if wait_ms > 0 {
+                let note = format!("Vừa kiểm tra xong — thử lại sau {} giây.", wait_ms.div_ceil(1000));
+                self.settings.update(cx, |view, cx| view.set_update_note(Some((note.into(), true)), cx));
+                return;
+            }
+            state.last_manual_check_ms = now;
+            state.save();
+        }
         self.update.checking = true;
+        let known_etag = state.etag_for(CURRENT_VERSION).map(str::to_owned);
         cx.spawn(async move |this, cx| {
-            let result = cx.background_spawn(async move { check_for_update(CURRENT_VERSION) }).await;
+            let result = cx.background_spawn(async move { check_for_update(CURRENT_VERSION, known_etag.as_deref()) }).await;
             this.update(cx, |root, cx| {
                 root.update.checking = false;
                 // Stamp only a successful check; after an error the next auto check comes sooner.
                 let mut state = UpdateState::load();
                 state.mark_checked(now, result.is_ok());
+                if let Ok((_, etag)) = &result {
+                    state.remember_etag(CURRENT_VERSION, etag.clone());
+                }
                 state.save();
+                let result = result.map(|(check, _)| check);
                 let note: Option<(SharedString, bool)> = match result {
                     Ok(UpdateCheck::Available(info)) => {
                         let note = format!("Có bản v{} — xem thanh thông báo phía trên.", info.version);
@@ -261,6 +278,15 @@ impl AppRoot {
         }
         Some(bar)
     }
+}
+
+/// `--self-check` (run by the old build on a freshly downloaded exe before it is swapped in):
+/// no window, no single-instance lock; proves the exe starts and its embedded resources load.
+/// Exit code 0 = healthy.
+pub fn run_self_check() -> ! {
+    let embedded_ok = AppAssets.load("icons/tft/logo.png").is_ok_and(|asset| asset.is_some_and(|bytes| !bytes.is_empty()));
+    let exe_ok = std::env::current_exe().is_ok();
+    std::process::exit(if embedded_ok && exe_ok { 0 } else { 1 });
 }
 
 /// Puts the new exe in place and starts it; on any failure the running exe is back in place.

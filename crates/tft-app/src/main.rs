@@ -56,6 +56,10 @@ use gpui_kit::component::theme::ThemeMode;
 use gpui_kit::*;
 
 fn main() {
+    // Self-update health probe: before the single-instance lock and any window.
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--self-check") {
+        app_update_ui::run_self_check();
+    }
     single_instance_guard::ensure_single_instance();
     let bridge_rx = gep_bridge_server::start();
     gpui_kit::application().with_assets(app_assets::AppAssets).run(move |cx| {
