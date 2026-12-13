@@ -56,17 +56,23 @@ Try without a match: "Trong trận" → "Thử với bàn cờ mẫu".
 Repo: GitHub `TftCoaching` (public). Workflows in `.github/workflows/`:
 
 - `ci.yml` — build + test on push to `main` and on PRs (windows-latest).
-- `release.yml` — on tag `vX.Y.Z`: checks tag == `Cargo.toml` version, tests, prefetches all meta
-  icons (`tft-core/examples/prefetch_icons.rs`), builds the release exe with those icons embedded,
-  and publishes a GitHub Release (generated notes) with:
-  - `TftCoaching-vX.Y.Z-portable.exe` — single file, icons embedded;
-  - `TftCoaching-vX.Y.Z-windows-x64.zip` — same exe + both bridges + README (no `icons/` folder:
-    the exe carries them);
-  - a `.sha256` for each. Also runnable by hand (workflow artifact only, no release).
+- `release.yml` ("Release build check") — manual only (`workflow_dispatch`), `contents: read`: tests,
+  then runs `scripts/package-release.ps1` on a clean runner and uploads the result as a workflow
+  artifact. It never creates or modifies a GitHub Release.
+
+Releases are published from the owner's machine, by `scripts/release.ps1 X.Y.Z` (single publisher,
+so no CI run can race the upload). The assets (built into `dist\`, git-ignored) are:
+
+- `TftCoaching-vX.Y.Z-portable.exe` — single file, icons embedded;
+- `TftCoaching-vX.Y.Z-windows-x64.zip` — same exe + both bridges (no `node_modules`) + README;
+- a `.sha256` for each, content `<HEX>  <filename>\n`.
 
 ### Self-update (in the app)
 
-Needs every release to carry `TftCoaching-vX.Y.Z-portable.exe` + `.sha256` (release.yml does).
+Needs every release to carry `TftCoaching-vX.Y.Z-portable.exe` + `.sha256` (release.ps1 does).
+A newer release without them shows "Có bản vX nhưng chưa thể tự cài đặt" with a link to the release
+page. Pre-release tags (`v1.2.3-rc.1`) are never offered. Asset URLs must be `https://github.com/...`
+(client is https-only). Debug builds never install.
 
 - **Check** (`tft_core::app_update_check`): at start, in the background, at most once per 6 h
   (`update-state.json` in the data folder: `auto_check`, `last_check_ms`, `dismissed_version`).
@@ -76,11 +82,17 @@ Needs every release to carry `TftCoaching-vX.Y.Z-portable.exe` + `.sha256` (rele
 - **Banner** (`tft-app/src/app_update_ui.rs`): "Có bản vX.Y.Z" + Cập nhật, Ghi chú phát hành
   (`html_url`), ✕ = never announce that version again (a manual check still shows it).
 - **Install** (`tft_core::app_update_install`): download to `<exe>.new` next to the running exe
-  (progress on the banner), SHA-256 must match the `.sha256` asset, rename running exe →
-  `<exe>.old`, `.new` → the exe path (failure → old exe put back), start the new exe with
-  `TFT_UPDATED_FROM=<old pid>` and quit. The new exe waits (≤ 30 s) for the single-instance mutex
-  instead of exiting, and deletes `<exe>.old` / a stray `<exe>.new` on start. If starting it fails,
-  `roll_back` restores the old exe and the banner shows the error with "Thử lại".
+  (progress + "Huỷ" on the banner). No total timeout: no bytes for 30 s or a dropped connection →
+  retried (up to 4 times without progress) with `Range: bytes=<done>-`, keeping the partial `.new`
+  (a 200 answer restarts from 0). Cancel (button, or closing the window) deletes `.new`. Then
+  `sync_all`, SHA-256 must match the `.sha256` asset, rename running exe → `<exe>.old`, `.new` → the
+  exe path (failure → old exe put back, or the error says where it is), start the new exe with
+  `TFT_UPDATED_FROM=<old pid>` and quit (swap + start run off the UI thread). The new exe waits
+  (≤ 30 s) for the single-instance mutex instead of exiting, and deletes `<exe>.old` / stray
+  `.new` / `.bad` once its main window opened. If starting it fails, `roll_back` renames
+  exe → `<exe>.bad`, `.old` → exe, and the banner shows the spawn error with "Thử lại".
+  A failed automatic check is retried after ~15 min (not 6 h); dismissing a *failed* attempt does
+  not hide that version.
 - **Settings**: Cài đặt → Dữ liệu → Cập nhật: "Tự kiểm tra bản cập nhật" (default on) and
   "Kiểm tra ngay" (shows the result inline).
 - Tests: `tft-core/tests/app_update_check.rs` (semver, asset pick, timing; plus an `#[ignore]`d live
@@ -108,9 +120,21 @@ Needs every release to carry `TftCoaching-vX.Y.Z-portable.exe` + `.sha256` (rele
   cargo build --release -p tft-app
   ```
 
-Cut a release from a clean `main`:
+Cut a release (clean `main`, equal to `origin/main`, `gh auth login` done):
 
 ```powershell
-.\scripts\release.ps1 0.2.0   # bump version, test, commit, tag v0.2.0, push
-gh run watch                  # follow the release build
+.\scripts\release.ps1 0.2.0
 ```
+
+Steps, each checked via `$LASTEXITCODE`: `git fetch` + HEAD == origin/main → bump `Cargo.toml` →
+`cargo test --workspace` → commit `release: v0.2.0` → annotated tag → `git push --atomic origin main
+v0.2.0` → `scripts\package-release.ps1` (prefetch icons into `dist\prefetch\icons`, fail when the
+seed is empty, `cargo build --release` with `TFT_ICON_SEED_DIR` in its own `target-release-build\`
+so a running app in `target\release` is not overwritten, package + `.sha256`) → `gh release create
+--draft --verify-tag --generate-notes` with the 4 assets → `gh release edit --draft=false --latest`.
+Drafts are invisible to `releases/latest`, so the updater never sees a release without assets.
+
+If packaging or the upload fails after the push, the tag exists already: fix the cause and run
+`.\scripts\package-release.ps1 0.2.0`, then `gh release create v0.2.0 --draft --verify-tag
+--generate-notes dist\TftCoaching-v0.2.0-*` and `gh release edit v0.2.0 --draft=false --latest`.
+If execution policy blocks scripts: `powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1 0.2.0`.

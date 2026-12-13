@@ -58,10 +58,6 @@ use gpui_kit::*;
 
 fn main() {
     single_instance_guard::ensure_single_instance();
-    // After a self-update: the previous exe (`<exe>.old`) is no longer running, remove it.
-    if let Ok(exe) = std::env::current_exe() {
-        tft_core::app_update_install::cleanup_after_update(&exe);
-    }
     let bridge_rx = gep_bridge_server::start();
     gpui_kit::application().with_assets(app_assets::AppAssets).run(move |cx| {
         gpui_kit::init(cx);
@@ -94,6 +90,11 @@ fn main() {
             };
             design_tokens::apply_app_theme(if dark { ThemeMode::Dark } else { ThemeMode::Light }, cx);
             let root = cx.new(|cx| AppRoot::new(bridge_rx, window, cx));
+            // After a self-update: the previous exe (`<exe>.old`) is only deleted once this build
+            // got as far as opening its window, so a build that crashes earlier can be rolled back by hand.
+            if let Ok(exe) = std::env::current_exe() {
+                tft_core::app_update_install::cleanup_after_update(&exe);
+            }
             if capture {
                 offscreen_capture_mode::show_offscreen(window);
             }

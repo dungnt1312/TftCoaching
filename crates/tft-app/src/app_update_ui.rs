@@ -10,8 +10,10 @@ use crate::ui::ui_button::{ButtonSize, ButtonVariant, IconButtonVariant, button_
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use tft_core::app_update_check::{UpdateInfo, UpdateState, check_for_update};
-use tft_core::app_update_install::{download_update, roll_back, swap_in};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tft_core::app_update_check::{UpdateCheck, UpdateInfo, UpdateState, check_for_update};
+use tft_core::app_update_install::{Cancelled, discard_download, download_update, roll_back, swap_in};
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -22,6 +24,8 @@ pub(crate) enum UpdateStatus {
     Available(UpdateInfo),
     Downloading { info: UpdateInfo, done: u64, total: u64 },
     Failed { info: UpdateInfo, message: String },
+    /// A newer release exists but the app cannot install it (no portable exe / .sha256).
+    NotInstallable { version: String, notes_url: String },
     /// The new exe was started; this one is quitting.
     Restarting,
 }
@@ -30,11 +34,14 @@ pub(crate) enum UpdateStatus {
 pub(crate) struct AppUpdate {
     pub(crate) status: UpdateStatus,
     checking: bool,
+    /// Set to stop the running download (Huỷ button, window close).
+    cancel: Arc<AtomicBool>,
 }
 
 enum DownloadMsg {
     Progress(u64, u64),
-    Done(anyhow::Result<std::path::PathBuf>),
+    /// Download, swap and start of the new exe are all finished (or failed).
+    Done(anyhow::Result<()>),
 }
 
 impl AppRoot {
@@ -51,11 +58,12 @@ impl AppRoot {
             let result = cx.background_spawn(async move { check_for_update(CURRENT_VERSION) }).await;
             this.update(cx, |root, cx| {
                 root.update.checking = false;
+                // Stamp only a successful check; after an error the next auto check comes sooner.
                 let mut state = UpdateState::load();
-                state.last_check_ms = now;
+                state.mark_checked(now, result.is_ok());
                 state.save();
                 let note: Option<(SharedString, bool)> = match result {
-                    Ok(Some(info)) => {
+                    Ok(UpdateCheck::Available(info)) => {
                         let note = format!("Có bản v{} — xem thanh thông báo phía trên.", info.version);
                         // A manual check shows even a version the owner hid before.
                         if manual || !state.is_dismissed(&info.version) {
@@ -65,7 +73,14 @@ impl AppRoot {
                         }
                         Some((note.into(), true))
                     }
-                    Ok(None) => Some((format!("Đang dùng bản mới nhất (v{CURRENT_VERSION}).").into(), true)),
+                    Ok(UpdateCheck::NotInstallable { version, notes_url }) => {
+                        let note = format!("Có bản v{version} nhưng chưa thể tự cài đặt — tải thủ công tại {notes_url}");
+                        if (manual || !state.is_dismissed(&version)) && matches!(root.update.status, UpdateStatus::Idle | UpdateStatus::NotInstallable { .. }) {
+                            root.update.status = UpdateStatus::NotInstallable { version, notes_url };
+                        }
+                        Some((note.into(), false))
+                    }
+                    Ok(UpdateCheck::UpToDate) => Some((format!("Đang dùng bản mới nhất (v{CURRENT_VERSION}).").into(), true)),
                     Err(err) => Some((format!("Không kiểm tra được: {err:#}").into(), false)),
                 };
                 if manual {
@@ -85,13 +100,30 @@ impl AppRoot {
     }
 
     fn dismiss_update(&mut self, cx: &mut Context<Self>) {
-        if let UpdateStatus::Available(info) | UpdateStatus::Failed { info, .. } = &self.update.status {
+        // Only an offered version is remembered as dismissed; closing a failed attempt must not
+        // hide that version for good.
+        let dismissed = match &self.update.status {
+            UpdateStatus::Available(info) => Some(info.version.clone()),
+            UpdateStatus::NotInstallable { version, .. } => Some(version.clone()),
+            _ => None,
+        };
+        if let Some(version) = dismissed {
             let mut state = UpdateState::load();
-            state.dismissed_version = Some(info.version.clone());
+            state.dismissed_version = Some(version);
             state.save();
         }
         self.update.status = UpdateStatus::Idle;
         cx.notify();
+    }
+
+    /// Stops a running download and removes its partial `<exe>.new`. Called when the window closes.
+    pub(crate) fn cancel_update_download(&mut self) {
+        if matches!(self.update.status, UpdateStatus::Downloading { .. }) {
+            self.update.cancel.store(true, Ordering::Relaxed);
+            if let Ok(exe) = std::env::current_exe() {
+                discard_download(&exe);
+            }
+        }
     }
 
     /// Downloads + verifies, swaps the exe, starts the new one and quits. Any failure leaves the
@@ -101,6 +133,11 @@ impl AppRoot {
             UpdateStatus::Available(info) | UpdateStatus::Failed { info, .. } => info.clone(),
             _ => return,
         };
+        if cfg!(debug_assertions) {
+            self.update.status = UpdateStatus::Failed { info, message: "bản debug không tự cập nhật (chỉ bản phát hành)".into() };
+            cx.notify();
+            return;
+        }
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(err) => {
@@ -114,11 +151,21 @@ impl AppRoot {
         let (tx, rx) = async_channel::unbounded::<DownloadMsg>();
         let job_info = info.clone();
         let job_exe = exe.clone();
+        self.update.cancel = Arc::new(AtomicBool::new(false));
+        let cancel = self.update.cancel.clone();
+        // Download, swap and start of the new exe all run off the UI thread (an AV scan of the
+        // new exe can take seconds).
         std::thread::spawn(move || {
             let mut report = |done, total| {
                 let _ = tx.send_blocking(DownloadMsg::Progress(done, total));
             };
-            let result = download_update(&job_info, &job_exe, &mut report);
+            let result = download_update(&job_info, &job_exe, &cancel, &mut report).and_then(|new_exe| {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = std::fs::remove_file(&new_exe);
+                    return Err(Cancelled.into());
+                }
+                swap_and_restart(&job_exe, &new_exe)
+            });
             let _ = tx.send_blocking(DownloadMsg::Done(result));
         });
         cx.spawn(async move |this, cx| {
@@ -131,13 +178,12 @@ impl AppRoot {
                                 (*d, *t) = (done, total);
                             }
                         }
-                        DownloadMsg::Done(Ok(new_exe)) => match swap_and_restart(&exe, &new_exe) {
-                            Ok(()) => {
-                                root.update.status = UpdateStatus::Restarting;
-                                cx.quit();
-                            }
-                            Err(err) => root.update.status = UpdateStatus::Failed { info: info.clone(), message: format!("{err:#}") },
-                        },
+                        DownloadMsg::Done(Ok(())) => {
+                            root.update.status = UpdateStatus::Restarting;
+                            cx.quit();
+                        }
+                        // Cancelled by the user: back to the offer.
+                        DownloadMsg::Done(Err(err)) if err.is::<Cancelled>() => root.update.status = UpdateStatus::Available(info.clone()),
                         DownloadMsg::Done(Err(err)) => root.update.status = UpdateStatus::Failed { info: info.clone(), message: format!("{err:#}") },
                     }
                     cx.notify();
@@ -162,7 +208,13 @@ impl AppRoot {
                 (format!("Đang tải v{}… {pct}% ({:.1} / {:.1} MB)", info.version, *done as f64 / 1e6, *total as f64 / 1e6), None)
             }
             UpdateStatus::Failed { info, message } => (format!("Cập nhật v{} không thành công: {message}", info.version), Some(info)),
+            UpdateStatus::NotInstallable { version, .. } => (format!("Có bản v{version} nhưng chưa thể tự cài đặt — hãy tải thủ công từ trang phát hành."), None),
             UpdateStatus::Restarting => ("Đang khởi động lại bản mới…".into(), None),
+        };
+        let downloading = matches!(self.update.status, UpdateStatus::Downloading { .. });
+        let not_installable_notes = match &self.update.status {
+            UpdateStatus::NotInstallable { notes_url, .. } => Some(notes_url.clone()),
+            _ => None,
         };
         let failed = matches!(self.update.status, UpdateStatus::Failed { .. });
         let mut bar = h_flex()
@@ -193,6 +245,20 @@ impl AppRoot {
                 )
                 .child(ui_icon_button("update-dismiss", "close", IconButtonVariant::Ghost, ButtonSize::Sm, false, false, cx).on_click(cx.listener(|root, _, _, cx| root.dismiss_update(cx))));
         }
+        if let Some(notes) = not_installable_notes {
+            bar = bar
+                .when(!notes.is_empty(), |d| {
+                    d.child(ui_button("update-notes", ButtonVariant::Primary, ButtonSize::Sm, false, false, cx).child("Mở trang phát hành").on_click(move |_, _, cx| cx.open_url(&notes)))
+                })
+                .child(ui_icon_button("update-dismiss", "close", IconButtonVariant::Ghost, ButtonSize::Sm, false, false, cx).on_click(cx.listener(|root, _, _, cx| root.dismiss_update(cx))));
+        }
+        if downloading {
+            bar = bar.child(
+                ui_button("update-cancel", ButtonVariant::Ghost, ButtonSize::Sm, false, false, cx)
+                    .child("Huỷ")
+                    .on_click(cx.listener(|root, _, _, _| root.update.cancel.store(true, Ordering::Relaxed))),
+            );
+        }
         Some(bar)
     }
 }
@@ -202,8 +268,11 @@ fn swap_and_restart(exe: &std::path::Path, new_exe: &std::path::Path) -> anyhow:
     swap_in(exe, new_exe)?;
     let started = std::process::Command::new(exe).env(crate::single_instance_guard::UPDATED_FROM_ENV, std::process::id().to_string()).spawn();
     if let Err(err) = started {
-        roll_back(exe)?;
-        return Err(anyhow::Error::new(err).context("không mở được bản mới (đã khôi phục bản cũ)"));
+        // Keep the spawn error as the headline even when the restore also fails.
+        return Err(match roll_back(exe) {
+            Ok(()) => anyhow::Error::new(err).context("không mở được bản mới (đã khôi phục bản cũ)"),
+            Err(restore) => anyhow::Error::new(err).context(format!("không mở được bản mới và không khôi phục được bản cũ: {restore:#}")),
+        });
     }
     Ok(())
 }

@@ -42,8 +42,11 @@ Live in-game board (optional) needs one of the Overwolf bridges — see
 .\scripts\release.ps1 0.2.0
 ```
 
-Bumps the workspace version, runs tests, commits, tags `v0.2.0` and pushes. The tag triggers
-`.github/workflows/release.yml` (test → release build → zip → GitHub Release with notes).
+Run from a clean `main` that equals `origin/main` (needs `gh auth login`). The script bumps the
+workspace version, runs the tests, commits, tags `v0.2.0`, pushes `main` + tag atomically, then builds
+locally with the icons embedded (`scripts/package-release.ps1`, separate target dir), and publishes
+the GitHub Release (draft with the 4 assets, then published). It is the only publisher: GitHub
+Actions never creates or edits a release (`release.yml` is a manual build check).
 
 ## Layout
 

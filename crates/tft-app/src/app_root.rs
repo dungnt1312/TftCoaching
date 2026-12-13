@@ -158,6 +158,7 @@ impl AppRoot {
                 root.prefs.window = Some([f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width), f32::from(b.size.height)]);
                 root.save_prefs();
                 root.remember_pinned_origin(cx);
+                root.cancel_update_download();
             })
             .ok();
             cx.quit();

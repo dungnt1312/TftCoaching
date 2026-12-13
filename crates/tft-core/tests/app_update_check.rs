@@ -1,10 +1,13 @@
 //! Self-update check: semver comparison (with / without `v`), portable asset choice, auto-check
 //! timing and dismissed versions.
 
-use tft_core::app_update_check::{CHECK_EVERY_MS, GhAsset, GhRelease, UpdateState, is_newer, parse_version, pick_portable, update_from};
+use tft_core::app_update_check::{
+    CHECK_EVERY_MS, GhAsset, GhRelease, RETRY_AFTER_ERROR_MS, UpdateCheck, UpdateState, check_release, is_newer, is_prerelease, is_trusted_asset_url, parse_version, pick_portable,
+    update_from,
+};
 
 fn asset(name: &str) -> GhAsset {
-    GhAsset { name: name.into(), browser_download_url: format!("https://example.test/{name}"), size: 42 }
+    GhAsset { name: name.into(), browser_download_url: format!("https://github.com/dungnt1312/TftCoaching/releases/download/x/{name}"), size: 42 }
 }
 
 fn release(tag: &str, assets: &[&str]) -> GhRelease {
@@ -54,6 +57,59 @@ fn picks_portable_exe_and_its_sha() {
     let full = &["TftCoaching-v0.3.0-portable.exe", "TftCoaching-v0.3.0-portable.exe.sha256"];
     assert!(update_from(&release("v0.3.0", full), "0.2.0").is_some());
     assert!(update_from(&release("v0.3.0", full), "0.3.0").is_none());
+}
+
+const FULL: &[&str] = &["TftCoaching-v0.3.0-portable.exe", "TftCoaching-v0.3.0-portable.exe.sha256"];
+
+#[test]
+fn pre_release_versions_are_never_offered() {
+    assert!(is_prerelease("v0.3.0-rc.1"));
+    assert!(is_prerelease("0.3.0-beta"));
+    assert!(!is_prerelease("v0.3.0"));
+    assert!(!is_prerelease("v0.3.0+build-5")); // build metadata only
+    assert_eq!(check_release(&release("v0.3.0-rc.1", FULL), "0.2.0"), UpdateCheck::UpToDate);
+    assert!(update_from(&release("v0.3.0-rc.1", FULL), "0.2.0").is_none());
+    assert!(matches!(check_release(&release("v0.3.0", FULL), "0.2.0"), UpdateCheck::Available(_)));
+}
+
+#[test]
+fn newer_release_without_installable_assets_is_reported() {
+    // Newer, but the .sha256 is missing → "newer, cannot auto-install" with the release link.
+    let r = release("v0.3.0", &["TftCoaching-v0.3.0-portable.exe"]);
+    assert_eq!(check_release(&r, "0.2.0"), UpdateCheck::NotInstallable { version: "0.3.0".into(), notes_url: "https://example.test/releases/v0.3.0".into() });
+    // Not newer → plain up to date, whatever the assets.
+    assert_eq!(check_release(&r, "0.3.0"), UpdateCheck::UpToDate);
+}
+
+#[test]
+fn asset_urls_must_be_https_github() {
+    assert!(is_trusted_asset_url("https://github.com/dungnt1312/TftCoaching/releases/download/v1/a.exe"));
+    assert!(!is_trusted_asset_url("http://github.com/x/a.exe"));
+    assert!(!is_trusted_asset_url("https://evil.example/github.com/a.exe"));
+    assert!(!is_trusted_asset_url("https://github.com.evil.example/a.exe"));
+    assert!(!is_trusted_asset_url("not a url"));
+    let mut r = release("v0.3.0", FULL);
+    r.assets[0].browser_download_url = "http://github.com/a.exe".into();
+    assert!(pick_portable(&r).is_none());
+    assert!(matches!(check_release(&r, "0.2.0"), UpdateCheck::NotInstallable { .. }));
+}
+
+#[test]
+fn failed_check_is_retried_after_fifteen_minutes() {
+    let now = 10 * CHECK_EVERY_MS;
+    let mut ok = UpdateState::default();
+    ok.mark_checked(now, true);
+    assert_eq!(ok.last_check_ms, now);
+    assert!(!ok.auto_check_due(now + CHECK_EVERY_MS - 1));
+
+    let mut failed = UpdateState::default();
+    failed.mark_checked(now, false);
+    assert!(!failed.auto_check_due(now + RETRY_AFTER_ERROR_MS - 1));
+    assert!(failed.auto_check_due(now + RETRY_AFTER_ERROR_MS));
+    // Early in the epoch the stamp never becomes 0 ("never checked").
+    let mut early = UpdateState::default();
+    early.mark_checked(5, false);
+    assert!(early.last_check_ms >= 1);
 }
 
 #[test]
