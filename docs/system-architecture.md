@@ -19,9 +19,9 @@ MetaTFT JSON ──metatft_client (parallel fetch, StatsFilter)──► RawSour
    └─ meta_snapshot_builder ─► MetaSnapshot ─► meta_cache_store (%APPDATA%\TftCoaching\meta-cache.json)
                                     │                └─ refetch: >3h old, filter changed, format_version bump, "Làm mới"
                                     ├─ icon_cache ─► %APPDATA%\TftCoaching\icons\{champions,items,traits,augments}\*.png
-                                    └─ AppRoot ─► AppScreens (9 pages) + overlay
+                                    └─ AppRoot ─► AppScreens (9 pages) + pinned comp window + in-game launcher
 TFT ─GEP─► overwolf-bridge ─POST 127.0.0.1:47811/gep─► gep_bridge_server ─► LiveScreen
-   └─ GepStateAccumulator (own board/bench/items only) ─► comp_suggester ─► live page + overlay
+   └─ GepStateAccumulator (own board/bench/items only) ─► comp_suggester ─► live page (hidden page, no overlay)
 ```
 
 ## Caching (never spam MetaTFT)
@@ -149,9 +149,12 @@ Button standard (`ui/ui_button.rs`):
 
 Lõi page under 820px wide (`page_width`, measured by a canvas): tier labels shrink to 44px, the toolbar wraps, and the selected augment's detail moves above the rows (full width, max 280px tall) instead of a 300px side panel. Comps list rows wrap when the page is narrow, for example with the AI panel open. The board keeps a minimum width (`BOARD_MIN_W` = 280px), and the stats and actions move to a second line instead of the units stacking into one column.
 
-Overlay (`overlay_window.rs`): GPUI `WindowKind::PopUp` (topmost, no focus), mirrors the live
-page; toggle with header button or global Alt+Q (`global_hotkey.rs`, Win32 RegisterHotKey).
-Works over TFT in borderless/windowed mode, not exclusive fullscreen.
+The old live-board overlay (`overlay_window.rs`, a `WindowKind::PopUp` mirroring the live page) is
+removed from the app: the module is parked (`#[allow(dead_code)]`, no caller, no header button, no
+hotkey). Over a match the app uses the in-game pieces instead: the pinned comp window (Alt+W) and
+the in-game launcher / app-over-the-game toggle (Alt+Q), both described below. Global hotkeys are
+Win32 `RegisterHotKey` (`global_hotkey.rs`); all of it works over TFT in borderless/windowed mode,
+not exclusive fullscreen.
 
 ## Research extensions (plan `plans/261210-1755-meta-research-extensions/`)
 

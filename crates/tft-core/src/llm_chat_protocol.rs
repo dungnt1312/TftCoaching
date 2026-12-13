@@ -100,7 +100,7 @@ pub fn assistant_reply(response: &Value) -> Result<(Value, String)> {
 
 /// POSTs one Chat Completions request to the owner's provider and returns the JSON response.
 pub fn post_chat(settings: &LlmSettings, body: &Value) -> Result<Value> {
-    anyhow::ensure!(settings.is_configured(), "Chưa cấu hình AI: nhập Base URL và Model trong phần cài đặt của khung chat");
+    anyhow::ensure!(settings.is_configured(), "Chưa cấu hình AI: nhập Base URL và Model trong Cài đặt › Trợ lý AI");
     let endpoint = settings.endpoint();
     let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(180)).build().context("không tạo được HTTP client")?;
     let mut request = client.post(&endpoint).header("content-type", "application/json").body(body.to_string());
@@ -109,7 +109,9 @@ pub fn post_chat(settings: &LlmSettings, body: &Value) -> Result<Value> {
         anyhow::ensure!(settings.key_transport_is_safe(), "Không gửi API key qua http:// không mã hóa: dùng https:// (http chỉ cho LLM chạy trên máy này)");
         request = request.bearer_auth(key);
     }
-    let response = request.send().with_context(|| format!("không kết nối được {endpoint}"))?;
+    // Only scheme + host in errors: the Base URL may carry a key (`?key=`, `user:pass@`) and reqwest
+    // errors embed the full URL, so that URL is stripped from the error too.
+    let response = request.send().map_err(|e| anyhow!("không kết nối được {}: {}", settings.endpoint_origin(), e.without_url()))?;
     let status = response.status();
     let raw = response.text().context("không đọc được phản hồi của LLM")?;
     let reply: Value = serde_json::from_str(&raw).map_err(|_| anyhow!("LLM trả về dữ liệu không phải JSON (HTTP {status}): kiểm tra Base URL"))?;

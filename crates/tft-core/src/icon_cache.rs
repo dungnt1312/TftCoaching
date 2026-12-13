@@ -2,7 +2,7 @@
 //! `%APPDATA%\TftCoaching\icons\<kind>\<file>.png` (64px PNG) and rendered from disk, so the
 //! UI never waits on the network. Missing icons are fetched in the background in parallel.
 
-use crate::meta_cache_store::cache_dir;
+use crate::meta_cache_store::{cache_dir, write_file_atomic};
 use crate::meta_snapshot::MetaSnapshot;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -12,6 +12,8 @@ const CDN: &str = "https://cdn.metatft.com/cdn-cgi/image/width=64,height=64,form
 const DOWNLOAD_THREADS: usize = 16;
 /// An icon the CDN answered "not found" for is not asked again for a week.
 const MISSING_RETRY_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+/// Serializes the read-modify-write of `missing.json`.
+static MISSING_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IconKind {
@@ -93,7 +95,7 @@ fn load_missing() -> HashMap<String, u64> {
 /// Icons the CDN does not have are remembered for a week instead of being re-requested every start.
 pub fn download_missing(icons: &[(IconKind, String)]) -> usize {
     let now = crate::metatft_client::now_ms();
-    let mut known_missing = load_missing();
+    let known_missing = load_missing();
     let missing: Vec<&(IconKind, String)> = icons
         .iter()
         .filter(|(k, s)| !icon_path(*k, s).exists())
@@ -130,9 +132,13 @@ pub fn download_missing(icons: &[(IconKind, String)]) -> usize {
     });
     let not_found = not_found.into_inner().unwrap_or_default();
     if !not_found.is_empty() {
+        // Re-read under the lock so a concurrent load does not lose its entries.
+        let _guard = MISSING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut known_missing = load_missing();
         known_missing.extend(not_found.into_iter().map(|k| (k, now)));
         if let Ok(bytes) = serde_json::to_vec(&known_missing) {
-            let _ = std::fs::write(missing_file(), bytes);
+            let _ = std::fs::create_dir_all(cache_dir().join("icons"));
+            let _ = write_file_atomic(&missing_file(), &bytes);
         }
     }
     added.into_inner().unwrap_or(0)
@@ -146,24 +152,46 @@ enum Fetch {
     Failed,
 }
 
+/// Only a definite "gone" (404/410) is remembered for a week; 429/403/5xx/other are transient.
+fn classify_status(status: reqwest::StatusCode) -> Option<Fetch> {
+    if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE {
+        Some(Fetch::NotFound)
+    } else if !status.is_success() {
+        Some(Fetch::Failed)
+    } else {
+        None
+    }
+}
+
 fn fetch_one(client: &reqwest::blocking::Client, kind: IconKind, stem: &str) -> Fetch {
     let Ok(response) = client.get(icon_url(kind, stem)).header("Accept", "image/png").send() else { return Fetch::Failed };
-    let status = response.status();
-    if status.is_client_error() {
-        return Fetch::NotFound;
-    }
-    if !status.is_success() {
-        return Fetch::Failed;
+    if let Some(done) = classify_status(response.status()) {
+        return done;
     }
     let Ok(bytes) = response.bytes() else { return Fetch::Failed };
-    // Only keep real PNGs (the CDN answers some errors with text).
+    // Only keep real PNGs; a text/HTML 200 (proxy, WAF) is transient, not "missing".
     if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
-        return Fetch::NotFound;
+        return Fetch::Failed;
     }
     let path = icon_path(kind, stem);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let tmp = path.with_extension("png.tmp");
-    if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &path).is_ok() { Fetch::Saved } else { Fetch::Failed }
+    if write_file_atomic(&path, &bytes).is_ok() { Fetch::Saved } else { Fetch::Failed }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::StatusCode;
+
+    #[test]
+    fn only_404_and_410_are_remembered_as_missing() {
+        assert!(matches!(classify_status(StatusCode::NOT_FOUND), Some(Fetch::NotFound)));
+        assert!(matches!(classify_status(StatusCode::GONE), Some(Fetch::NotFound)));
+        for code in [StatusCode::TOO_MANY_REQUESTS, StatusCode::FORBIDDEN, StatusCode::BAD_REQUEST, StatusCode::BAD_GATEWAY] {
+            assert!(matches!(classify_status(code), Some(Fetch::Failed)), "{code}");
+        }
+        assert!(classify_status(StatusCode::OK).is_none());
+    }
 }

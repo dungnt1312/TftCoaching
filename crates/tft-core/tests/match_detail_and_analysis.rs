@@ -17,7 +17,7 @@ fn parses_lobby_sorted_by_placement() {
     assert_eq!((d.queue_id, d.patch.as_str()), (1100, "19.1"));
     assert_eq!(d.players.len(), 8);
     assert_eq!(d.players.iter().map(|p| p.placement).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5, 6, 7, 8]);
-    let me = d.player_index("", "znowornever#dnt").expect("player in lobby");
+    let me = d.player_index("", "testplayerone#tp1").expect("player in lobby");
     let p = &d.players[me];
     assert_eq!((p.placement, p.level, p.last_round, p.gold_left), (1, 7, 34, 31));
     assert_eq!(p.rank_text, "GOLD III 84 LP");
@@ -69,7 +69,7 @@ fn board_value_weights_cost_and_stars() {
 fn analysis_of_the_winner() {
     let d = fixture();
     let s = snapshot();
-    let me = d.player_index("", "zNowOrNever#DNT").unwrap();
+    let me = d.player_index("", "TestPlayerOne#TP1").unwrap();
     let a = analyze_match(&d, me, &s);
     assert_eq!(a.rows.len(), 8);
     assert_eq!(a.my_row().comp, Some(0));

@@ -1,9 +1,9 @@
 //! The owner's own LLM provider for the AI chat, OpenAI-compatible (`POST {base_url}/chat/completions`):
-//! OpenAI, OpenRouter, DeepSeek, Groq, a local Ollama / LM Studio, ... Entered in the chat sidebar
+//! OpenAI, OpenRouter, DeepSeek, Groq, a local Ollama / LM Studio, ... Entered in Cài đặt › Trợ lý AI
 //! and kept in `%APPDATA%\TftCoaching\llm-settings.json` (plain JSON in the user's own profile
 //! folder, never sent anywhere except to that provider). `TFT_LLM_API_KEY` overrides the stored key.
 
-use crate::meta_cache_store::cache_dir;
+use crate::meta_cache_store::{cache_dir, write_file_atomic};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -56,16 +56,51 @@ impl LlmSettings {
         url_ok && !self.model.trim().is_empty()
     }
 
-    /// `{base_url}/chat/completions`, tolerating a trailing slash or a pasted full endpoint.
+    /// `{base_url}/chat/completions`, tolerating a trailing slash or a pasted full endpoint. The
+    /// path is extended on the parsed URL, so a query string (`?api-version=...`) stays after it.
     pub fn endpoint(&self) -> String {
-        let base = self.base_url.trim().trim_end_matches('/');
-        if base.ends_with("/chat/completions") { base.to_string() } else { format!("{base}/chat/completions") }
+        let raw = self.base_url.trim();
+        if let Ok(mut url) = reqwest::Url::parse(raw) {
+            if let Ok(mut segments) = url.path_segments_mut() {
+                segments.pop_if_empty();
+            } else {
+                return plain_endpoint(raw);
+            }
+            let ends_with_endpoint = {
+                let segments: Vec<&str> = url.path_segments().map(|s| s.collect()).unwrap_or_default();
+                segments.ends_with(&["chat", "completions"])
+            };
+            if !ends_with_endpoint {
+                if let Ok(mut segments) = url.path_segments_mut() {
+                    segments.extend(["chat", "completions"]);
+                }
+            }
+            return url.to_string();
+        }
+        plain_endpoint(raw)
+    }
+
+    /// `scheme://host[:port]` of the endpoint, safe to show in errors: never the path, query or
+    /// credentials, which may hold a key pasted into the Base URL.
+    pub fn endpoint_origin(&self) -> String {
+        let Ok(url) = reqwest::Url::parse(self.base_url.trim()) else { return "(Base URL không hợp lệ)".to_string() };
+        let Some(host) = url.host_str() else { return "(Base URL không hợp lệ)".to_string() };
+        match url.port() {
+            Some(port) => format!("{}://{host}:{port}", url.scheme()),
+            None => format!("{}://{host}", url.scheme()),
+        }
     }
 
     /// The key to send: `TFT_LLM_API_KEY` when set, else the stored one.
     pub fn effective_api_key(&self) -> String {
         std::env::var("TFT_LLM_API_KEY").ok().filter(|k| !k.trim().is_empty()).unwrap_or_else(|| self.api_key.clone()).trim().to_string()
     }
+}
+
+/// String fallback for a Base URL that does not parse (it is then refused as unsafe / unconfigured).
+fn plain_endpoint(raw: &str) -> String {
+    let base = raw.trim_end_matches('/');
+    if base.ends_with("/chat/completions") { base.to_string() } else { format!("{base}/chat/completions") }
 }
 
 fn settings_file() -> std::path::PathBuf {
@@ -87,7 +122,8 @@ pub fn save_llm_settings(settings: &LlmSettings) -> Result<()> {
         owner_riot_id: settings.owner_riot_id.trim().into(),
         owner_region: settings.owner_region.trim().to_uppercase(),
     };
-    std::fs::write(settings_file(), serde_json::to_vec_pretty(&trimmed)?).context("không ghi được llm-settings.json")
+    // Temp file + rename: a crash mid-write must not corrupt the file (that would drop the key too).
+    write_file_atomic(&settings_file(), &serde_json::to_vec_pretty(&trimmed)?).context("không ghi được llm-settings.json")
 }
 
 #[cfg(test)]
@@ -111,5 +147,27 @@ mod tests {
         assert!(!settings("api.openai.com/v1", "m", "k").is_configured());
         assert!(!settings("ftp://example.com/v1", "m", "k").is_configured());
         assert!(!settings("https://", "m", "k").is_configured());
+    }
+
+    #[test]
+    fn endpoint_appends_the_path_before_any_query() {
+        let ep = |base: &str| settings(base, "m", "").endpoint();
+        assert_eq!(ep("https://api.openai.com/v1"), "https://api.openai.com/v1/chat/completions");
+        assert_eq!(ep("https://api.openai.com/v1/"), "https://api.openai.com/v1/chat/completions");
+        assert_eq!(ep(" https://x.test/v1/chat/completions "), "https://x.test/v1/chat/completions");
+        assert_eq!(ep("https://x.test/openai/deployments/d?api-version=2024-02-01"), "https://x.test/openai/deployments/d/chat/completions?api-version=2024-02-01");
+        assert_eq!(ep("https://x.test/v1/?api-version=1"), "https://x.test/v1/chat/completions?api-version=1");
+        assert_eq!(ep("https://x.test/v1/chat/completions?api-version=1"), "https://x.test/v1/chat/completions?api-version=1");
+        assert_eq!(ep("http://localhost:11434"), "http://localhost:11434/chat/completions");
+        assert!(settings("https://x.test/d?api-version=1", "m", "k").key_transport_is_safe());
+        assert!(!settings("http://evil.test/d?x=1", "m", "k").key_transport_is_safe());
+    }
+
+    #[test]
+    fn endpoint_origin_hides_path_query_and_credentials() {
+        let origin = |base: &str| settings(base, "m", "").endpoint_origin();
+        assert_eq!(origin("https://user:secret@api.x.test/v1?key=abc"), "https://api.x.test");
+        assert_eq!(origin("http://localhost:11434/v1"), "http://localhost:11434");
+        assert!(!origin("not a url").contains("not a url"));
     }
 }

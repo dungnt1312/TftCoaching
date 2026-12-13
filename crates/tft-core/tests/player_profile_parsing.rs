@@ -6,7 +6,7 @@ use tft_core::player_profile::{PlayerMatch, parse_profile, profile_url, split_ri
 fn fixture_profile() -> tft_core::player_profile::PlayerProfile {
     let path = format!("{}/tests/fixtures/player_profile.json", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(path).expect("fixture");
-    parse_profile(&text, "vn2", "toi se tro lai#2311").expect("parse")
+    parse_profile(&text, "vn2", "test player nine#TP9").expect("parse")
 }
 
 fn m(placement: u8) -> PlayerMatch {
@@ -28,7 +28,7 @@ fn m(placement: u8) -> PlayerMatch {
 #[test]
 fn parses_fixture_fields() {
     let p = fixture_profile();
-    assert_eq!(p.riot_id, "toi se tro lai#2311");
+    assert_eq!(p.riot_id, "test player nine#TP9");
     assert_eq!(p.region, "VN2");
     assert_eq!(p.level, 115);
     assert_eq!(p.rank_text, "MASTER I 0 LP");
@@ -81,7 +81,7 @@ fn summarize_math_uses_last_20() {
 
 #[test]
 fn riot_id_validation() {
-    assert_eq!(split_riot_id("  toi se tro lai # 2311 ").unwrap(), ("toi se tro lai".into(), "2311".into()));
+    assert_eq!(split_riot_id("  test player nine # TP9 ").unwrap(), ("test player nine".into(), "TP9".into()));
     for bad in ["", "NoTag", "#1234", "Name#", " # "] {
         let err = split_riot_id(bad).unwrap_err().to_string();
         assert!(err.contains("Tên#TAG"), "{bad:?} -> {err}");
@@ -101,7 +101,7 @@ fn url_percent_encodes_segments() {
 #[test]
 #[ignore = "hits the live MetaTFT API"]
 fn live_player_lookup() {
-    let p = tft_core::player_profile::fetch_profile("VN2", "toi se tro lai#2311", "TFTSet19", true).expect("live fetch");
+    let p = tft_core::player_profile::fetch_profile("VN2", "test player nine#TP9", "TFTSet19", true).expect("live fetch");
     assert!(!p.matches.is_empty());
     assert!(p.level > 0);
     let missing = tft_core::player_profile::fetch_profile("VN2", "zzzz nobody qqqq#0000", "TFTSet19", true);

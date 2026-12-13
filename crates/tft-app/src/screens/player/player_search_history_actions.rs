@@ -4,7 +4,7 @@
 //! `player_search_history_entries.rs`.
 
 use super::super::{PlayerScreen, REGIONS};
-use super::player_search_history_entries::{DropdownEntry, SuggestState, build_entries, move_selection, suggest_query};
+use super::player_search_history_entries::{DropdownEntry, EntryKind, SuggestState, build_entries, move_selection, suggest_cache_key, suggest_query};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::*;
 use std::collections::HashSet;
@@ -12,8 +12,7 @@ use std::time::Duration;
 use tft_core::followed_players_store::FollowedPlayer;
 use tft_core::owner_player::owner_player;
 use tft_core::player_search::{PlayerHit, search_players};
-use tft_core::player_search_history_store::{SearchHistoryEntry, load_history, remove_entry, save_history};
-use tft_core::text_search::normalize;
+use tft_core::player_search_history_store::{SearchHistoryEntry, load_history, remove_entry, update_history};
 
 /// Pause after the last keystroke before a live name search is sent.
 const SUGGEST_DEBOUNCE: Duration = Duration::from_millis(400);
@@ -121,20 +120,20 @@ impl PlayerScreen {
             }
             this.update(cx, |screen, cx| {
                 // Saved history rows keep the rank + icon for the next openings.
-                let mut saved = load_history();
                 let mut changed = false;
-                for f in &found {
-                    for e in saved.iter_mut().filter(|e| FollowedPlayer::new(&e.region, &e.riot_id).same_as(&f.region, &f.riot_id)) {
-                        e.rank_text = f.rank_text.clone();
-                        e.profile_icon_id = f.profile_icon_id;
-                        changed = true;
+                let saved = update_history(|saved| {
+                    for f in &found {
+                        for e in saved.iter_mut().filter(|e| FollowedPlayer::new(&e.region, &e.riot_id).same_as(&f.region, &f.riot_id)) {
+                            e.rank_text = f.rank_text.clone();
+                            e.profile_icon_id = f.profile_icon_id;
+                            changed = true;
+                        }
                     }
-                }
-                if changed {
-                    if let Err(err) = save_history(&saved) {
-                        eprintln!("{err:#}");
-                    }
-                    screen.history.recent = saved;
+                });
+                match saved {
+                    Ok(saved) if changed => screen.history.recent = saved,
+                    Ok(_) => {}
+                    Err(err) => eprintln!("{err:#}"),
                 }
                 screen.fetch_profile_icons(found.iter().map(|f| f.profile_icon_id).collect(), cx);
                 screen.history.known.extend(found);
@@ -174,9 +173,10 @@ impl PlayerScreen {
             self.history.hits.clear();
             return;
         };
-        let key = normalize(&name);
+        let key = suggest_cache_key(&name);
         if let Some(cached) = self.history.suggest.cache.get(&key) {
             self.history.hits = cached.clone();
+            self.fetch_suggestion_icons(cx);
             return;
         }
         self.history.hits.clear();
@@ -193,8 +193,8 @@ impl PlayerScreen {
                         if screen.history.suggest.seq == seq {
                             screen.history.hits = hits.clone();
                         }
-                        screen.fetch_profile_icons(hits.iter().map(|h| h.profile_icon_id).collect(), cx);
                         screen.history.suggest.cache.insert(key, hits);
+                        screen.fetch_suggestion_icons(cx);
                     }
                     Err(err) => eprintln!("gợi ý người chơi: {err:#}"),
                 }
@@ -203,6 +203,13 @@ impl PlayerScreen {
             .ok();
         })
         .detach();
+    }
+
+    /// Downloads the pictures of the suggestion rows actually listed (not of every hit: only a few
+    /// are shown, and each download is a sequential request).
+    fn fetch_suggestion_icons(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<u32> = self.dropdown_entries(cx).into_iter().filter(|e| e.kind == EntryKind::Suggestion).map(|e| e.icon_id).collect();
+        self.fetch_profile_icons(ids, cx);
     }
 
     /// ↑ / ↓ in the dropdown (↓ opens it when closed). Returns whether the key was consumed.
@@ -235,19 +242,22 @@ impl PlayerScreen {
     }
 
     pub(crate) fn remove_history_entry(&mut self, region: &str, riot_id: &str, cx: &mut Context<Self>) {
-        if remove_entry(&mut self.history.recent, region, riot_id) {
-            self.persist_history(cx);
+        if self.history.recent.iter().any(|e| FollowedPlayer::new(&e.region, &e.riot_id).same_as(region, riot_id)) {
+            self.persist_history(cx, |list| {
+                remove_entry(list, region, riot_id);
+            });
         }
     }
 
     pub(crate) fn clear_history(&mut self, cx: &mut Context<Self>) {
-        self.history.recent.clear();
-        self.persist_history(cx);
+        self.persist_history(cx, Vec::clear);
     }
 
-    fn persist_history(&mut self, cx: &mut Context<Self>) {
-        if let Err(err) = save_history(&self.history.recent) {
-            eprintln!("{err:#}");
+    /// Applies `change` to the saved history (locked read-modify-write, atomic file) and shows the result.
+    fn persist_history(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Vec<SearchHistoryEntry>)) {
+        match update_history(change) {
+            Ok(list) => self.history.recent = list,
+            Err(err) => eprintln!("{err:#}"),
         }
         self.history.selected = None;
         cx.notify();

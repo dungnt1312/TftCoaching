@@ -38,10 +38,16 @@ fn thumbnail(image: &Arc<Image>) -> Div {
 }
 
 impl ChatSidebar {
+    /// No provider configured → the panel is locked. Not while a turn is running: the owner must
+    /// still see the transcript and the stop button of that turn.
+    fn panel_locked(&self) -> bool {
+        !self.llm.is_configured() && !self.busy
+    }
+
     fn render_header(&self, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
-        let configured = self.llm.is_configured();
-        let tip = |text: &'static str| move |window: &mut Window, cx: &mut App| gpui_kit::component::tooltip::Tooltip::new(text).build(window, cx);
+        let configured = !self.panel_locked();
+        let tip =|text: &'static str| move |window: &mut Window, cx: &mut App| gpui_kit::component::tooltip::Tooltip::new(text).build(window, cx);
         h_flex()
             .flex_none()
             .items_center()
@@ -227,7 +233,7 @@ impl Render for ChatSidebar {
             .child(self.render_header(cx))
             .map(|d| match self.view {
                 // No provider yet: the whole panel is locked (empty state + disabled composer).
-                _ if !self.llm.is_configured() => d.child(self.render_locked_state(cx)).child(self.render_locked_composer(cx)),
+                _ if self.panel_locked() => d.child(self.render_locked_state(cx)).child(self.render_locked_composer(cx)),
                 PanelView::Chat => d.child(messages).child(self.render_composer(cx)),
                 PanelView::History => d.child(div().id("chat-history-list").flex_1().min_h_0().overflow_y_scrollbar().child(self.render_history_view(cx))),
                 PanelView::Memory => d.child(div().id("chat-memory-list").flex_1().min_h_0().overflow_y_scrollbar().child(self.render_memory_view(cx))),

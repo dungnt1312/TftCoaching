@@ -4,9 +4,10 @@
 //! missing / corrupt file is an empty list and a bad entry never loses the others.
 
 use crate::followed_players_store::FollowedPlayer;
-use crate::meta_cache_store::cache_dir;
+use crate::meta_cache_store::{cache_dir, write_file_atomic};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
 
 /// Entries kept (oldest dropped first).
 pub const MAX_HISTORY: usize = 20;
@@ -73,23 +74,37 @@ pub fn load_history() -> Vec<SearchHistoryEntry> {
     std::fs::read_to_string(store_file()).map(|t| parse_history(&t)).unwrap_or_default()
 }
 
+/// Serializes every load-modify-save of the history file (UI thread and background tasks both write).
+static HISTORY_LOCK: Mutex<()> = Mutex::new(());
+
+/// Writes the list via temp file + rename, so a reader never sees a half-written file. Callers that
+/// modify the existing list should use `update_history` so the read-modify-write is not interleaved.
 pub fn save_history(list: &[SearchHistoryEntry]) -> Result<()> {
     let dir = cache_dir();
     std::fs::create_dir_all(&dir).with_context(|| format!("không tạo được {}", dir.display()))?;
-    std::fs::write(store_file(), serde_json::to_vec(list)?).context("không ghi được player-search-history.json")
+    write_file_atomic(&store_file(), &serde_json::to_vec(list)?).context("không ghi được player-search-history.json")
 }
 
-/// Loads, records `(region, riot_id)` as just viewed with its rank + profile icon (shown in the
-/// search dropdown), saves; returns the new list.
-pub fn record_search(region: &str, riot_id: &str, rank_text: &str, profile_icon_id: u32, now_ms: u64) -> Result<Vec<SearchHistoryEntry>> {
+/// Loads the list, lets `change` edit it, saves, and returns the new list: all under one process-wide
+/// lock, so two concurrent updates never lose each other's change.
+pub fn update_history(change: impl FnOnce(&mut Vec<SearchHistoryEntry>)) -> Result<Vec<SearchHistoryEntry>> {
+    let _guard = HISTORY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut list = load_history();
-    record_view(&mut list, region, riot_id, now_ms);
-    if let Some(first) = list.first_mut().filter(|e| e.last_viewed_ms == now_ms) {
-        first.rank_text = rank_text.trim().to_string();
-        first.profile_icon_id = profile_icon_id;
-    }
+    change(&mut list);
     save_history(&list)?;
     Ok(list)
+}
+
+/// Records `(region, riot_id)` as just viewed with its rank + profile icon (shown in the search
+/// dropdown), saves; returns the new list.
+pub fn record_search(region: &str, riot_id: &str, rank_text: &str, profile_icon_id: u32, now_ms: u64) -> Result<Vec<SearchHistoryEntry>> {
+    update_history(|list| {
+        record_view(list, region, riot_id, now_ms);
+        if let Some(first) = list.first_mut().filter(|e| e.last_viewed_ms == now_ms) {
+            first.rank_text = rank_text.trim().to_string();
+            first.profile_icon_id = profile_icon_id;
+        }
+    })
 }
 
 #[cfg(test)]
@@ -135,6 +150,28 @@ mod tests {
         assert!(remove_entry(&mut list, "vn2", "a#1"));
         assert!(!remove_entry(&mut list, "vn2", "a#1"));
         assert_eq!(list.len(), 1);
+    }
+
+    #[test]
+    fn concurrent_updates_do_not_lose_entries_and_leave_valid_json() {
+        let dir = std::env::temp_dir().join(format!("tftc-history-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // SAFETY: only this test of the lib test binary sets the cache dir.
+        unsafe { std::env::set_var("TFT_CACHE_DIR", &dir) };
+        std::thread::scope(|s| {
+            for t in 0..4u64 {
+                s.spawn(move || {
+                    for i in 0..5u64 {
+                        record_search("VN2", &format!("P{t}x{i}#1"), "", 0, 1 + t * 10 + i).unwrap();
+                    }
+                });
+            }
+        });
+        let list = load_history();
+        assert_eq!(list.len(), 20, "all 20 distinct records survive");
+        let text = std::fs::read_to_string(store_file()).unwrap();
+        assert!(serde_json::from_str::<Vec<SearchHistoryEntry>>(&text).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -49,6 +49,12 @@ pub(crate) fn suggest_query(typed: &str) -> Option<String> {
     (typed.chars().count() >= MIN_SUGGEST_CHARS && !typed.contains('#')).then(|| typed.to_string())
 }
 
+/// Cache key of a typed name: trimmed + lower-cased only. Accents and punctuation stay, because the
+/// result filter (`hits_named`) keeps just the names equal to the typed text with accents.
+pub(crate) fn suggest_cache_key(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
 fn matches_query(riot_id: &str, query: &str) -> bool {
     query.is_empty() || normalize(riot_id).contains(query)
 }
@@ -113,6 +119,14 @@ mod tests {
 
     fn hit(region: &str, id: &str, rating: &str) -> PlayerHit {
         PlayerHit { region: region.into(), riot_id: id.into(), rating: rating.into(), games: 3, profile_icon_id: 7 }
+    }
+
+    #[test]
+    fn suggestion_cache_key_keeps_accents_and_punctuation() {
+        assert_eq!(suggest_cache_key("  Hang "), "hang");
+        assert_ne!(suggest_cache_key("Hang"), suggest_cache_key("Hàng"));
+        assert_ne!(suggest_cache_key("a.b"), suggest_cache_key("a b"));
+        assert_eq!(suggest_cache_key("HÀNG"), suggest_cache_key("hàng"));
     }
 
     #[test]

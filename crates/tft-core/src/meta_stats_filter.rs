@@ -124,7 +124,8 @@ mod tests {
         let f: StatsFilter = serde_json::from_str(r#"{"rank":"Gold","days":7}"#).unwrap();
         assert_eq!(f, StatsFilter { rank: RankSet::from_floor(Rank::Gold), days: 7, ..StatsFilter::default() });
         let all: StatsFilter = serde_json::from_str(r#"{"rank":"All","days":3}"#).unwrap();
-        assert_eq!(all.rank.label(), "Mọi rank");
+        // The old "All" floor was Iron and above without Unknown: not the full set.
+        assert_eq!(all.rank.label(), "Sắt+");
     }
 
     #[test]

@@ -4,8 +4,8 @@
 //!
 //! The UI never waits on the network: it asks `profile_icon_file` / `tactician_file` (a memoized
 //! disk check) and shows a placeholder until a background `download_profile_icons` /
-//! `download_tacticians` saved the file. A failed download is not retried in the same run
-//! (pictures are cosmetic).
+//! `download_tacticians` saved the file. A failed download is retried only after
+//! `FAILED_BACKOFF` (pictures are cosmetic).
 
 use crate::meta_cache_store::cache_dir;
 use std::collections::{HashMap, HashSet};
@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 const CDN: &str = "https://cdn.metatft.com/file/metatft";
 /// A file seen absent is re-checked on disk at most this often (the UI asks every frame).
 const ABSENT_RECHECK: Duration = Duration::from_secs(2);
+/// After a failed download (offline, timeout, 5xx, non-PNG) the same picture is retried only after this.
+const FAILED_BACKOFF: Duration = Duration::from_secs(10 * 60);
 
 /// One picture: (cache folder, file stem). Built only by `profile` / `tactician`, so the stem is
 /// always safe as a file name.
@@ -53,8 +55,19 @@ impl Picture {
 struct Memo {
     present: HashSet<Picture>,
     absent_checked: HashMap<Picture, Instant>,
-    /// Pictures whose download failed this run (not asked again).
-    failed: HashSet<Picture>,
+    /// Pictures whose download failed → when (asked again only after `FAILED_BACKOFF`).
+    failed: HashMap<Picture, Instant>,
+}
+
+/// Forgets what is known about the files on disk (the season wipe deleted `icons/`), so pictures
+/// are checked and downloaded again instead of being assumed present.
+pub fn forget_disk_state() {
+    with_memo(|m| *m = Memo::default());
+}
+
+/// True while a failed picture is still inside its retry backoff.
+fn in_backoff(failed: &HashMap<Picture, Instant>, pic: &Picture) -> bool {
+    failed.get(pic).is_some_and(|t| t.elapsed() < FAILED_BACKOFF)
 }
 
 static MEMO: Mutex<Option<Memo>> = Mutex::new(None);
@@ -123,7 +136,7 @@ fn file_on_disk(pic: Picture) -> Option<PathBuf> {
 fn download(mut wanted: Vec<Picture>) -> usize {
     wanted.sort_by(|a, b| (a.folder, &a.stem).cmp(&(b.folder, &b.stem)));
     wanted.dedup();
-    wanted.retain(|p| file_on_disk(p.clone()).is_none() && !with_memo(|m| m.failed.contains(p)));
+    wanted.retain(|p| file_on_disk(p.clone()).is_none() && !with_memo(|m| in_backoff(&m.failed, p)));
     if wanted.is_empty() {
         return 0;
     }
@@ -133,9 +146,10 @@ fn download(mut wanted: Vec<Picture>) -> usize {
         let ok = fetch_one(&client, &pic);
         with_memo(|m| {
             if ok {
+                m.failed.remove(&pic);
                 m.present.insert(pic);
             } else {
-                m.failed.insert(pic);
+                m.failed.insert(pic, Instant::now());
             }
         });
         added += ok as usize;
@@ -157,8 +171,7 @@ fn fetch_one(client: &reqwest::blocking::Client, pic: &Picture) -> bool {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let tmp = path.with_extension("png.tmp");
-    std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &path).is_ok()
+    crate::meta_cache_store::write_file_atomic(&path, &bytes).is_ok()
 }
 
 #[cfg(test)]
@@ -171,6 +184,19 @@ mod tests {
         assert!(profile_icon_path(7).ends_with("icons/profile/7.png") || profile_icon_path(7).ends_with("icons\\profile\\7.png"));
         let t = Picture::tactician("5897AD9F-4665-4372-8f3e-6c878adb8918").unwrap();
         assert_eq!(t.url(), "https://cdn.metatft.com/file/metatft/tacticians/5897ad9f-4665-4372-8f3e-6c878adb8918.png");
+    }
+
+    #[test]
+    fn failed_pictures_are_retried_only_after_the_backoff() {
+        let pic = Picture::profile(5).unwrap();
+        let mut failed = HashMap::new();
+        assert!(!in_backoff(&failed, &pic));
+        failed.insert(pic.clone(), Instant::now());
+        assert!(in_backoff(&failed, &pic));
+        if let Some(past) = Instant::now().checked_sub(FAILED_BACKOFF + Duration::from_secs(1)) {
+            failed.insert(pic.clone(), past);
+            assert!(!in_backoff(&failed, &pic));
+        }
     }
 
     #[test]

@@ -148,11 +148,11 @@ impl RankSet {
         (without_unknown == RankSet::from_floor(lowest)).then_some(lowest)
     }
 
-    /// "Mọi rank", "Bạch Kim+", "Kim Cương", "3 rank".
+    /// "Mọi rank" (the full set only), "Sắt+" (Iron and above, no Unknown), "Bạch Kim+", "Kim Cương", "3 rank".
     pub fn label(self) -> String {
         let count = self.ranks().count();
         match self.floor() {
-            Some(Rank::Iron) => "Mọi rank".into(),
+            Some(Rank::Iron) if self == RankSet::all() => "Mọi rank".into(),
             Some(Rank::Challenger) if count == 1 => Rank::Challenger.label().into(),
             Some(floor) if floor != Rank::Challenger && !self.contains(Rank::Unknown) => format!("{}+", floor.label()),
             _ if count == 1 => self.ranks().next().map(Rank::label).unwrap_or_default().into(),

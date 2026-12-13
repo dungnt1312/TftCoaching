@@ -70,8 +70,10 @@ pub struct CompsScreen {
     row_layouts: Vec<comps::comp_row_units::RowLayout>,
     /// Comp whose share code was just copied from its row (check-mark feedback).
     copied_comp: Option<String>,
-    /// Comp whose details are being loaded for "Nhập vào Xếp đội hình".
-    importing_comp: Option<String>,
+    /// Comp whose details are being loaded for a row icon (copy code / import), and which one.
+    importing_comp: Option<(String, comps::comp_row_board_actions::BoardAction)>,
+    /// Bumped per row-icon click; an answer of an older click is dropped.
+    board_action_token: u64,
     /// Indices into `snapshot.comps`: filtered + sorted.
     view: Vec<usize>,
     /// Loaded details by comp id (in memory for the session; the disk cache covers restarts).
@@ -156,6 +158,7 @@ impl CompsScreen {
             row_layouts: Vec::new(),
             copied_comp: None,
             importing_comp: None,
+            board_action_token: 0,
             view: Vec::new(),
             details: HashMap::new(),
             detail_state: HashMap::new(),

@@ -34,6 +34,9 @@ pub fn on_set_seen(set_name: &str) -> bool {
         for dir in ["icons", "http"] {
             let _ = std::fs::remove_dir_all(cache_dir().join(dir));
         }
+        // The picture caches memoize "file present": drop that, the files are gone now.
+        crate::profile_icon_cache::forget_disk_state();
+        crate::rank_emblem_cache::forget_disk_state();
         crate::previous_patch_snapshot_store::forget_previous_patch();
         eprintln!("Mùa mới {set_name}: đã xoá dữ liệu mùa cũ {}", previous.unwrap_or_default());
     }

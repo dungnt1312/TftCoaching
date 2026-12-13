@@ -10,7 +10,7 @@ use tft_core::metatft_client::now_ms;
 use tft_core::player_profile::{fetch_profile, save_last_search};
 use tft_core::player_search_history_store::record_search;
 use tft_core::player_profile_insights::{filter_matches, insights};
-use tft_core::owner_player::owner_player;
+use tft_core::owner_player::owner_player_region_hint;
 use tft_core::profile_icon_cache::{download_profile_icons, download_tacticians, profile_icon_file, tactician_file};
 use tft_core::rank_emblem_cache::{EmblemSize, download_emblems, emblem_file, tier_from_rank_text};
 
@@ -22,9 +22,10 @@ impl PlayerScreen {
         let mut riot_id = self.input.read(cx).value().trim().to_string();
         if riot_id.is_empty() {
             // Empty box = "my own account" (Cài đặt › Tài khoản). Not set: the dropdown shows how.
-            match owner_player() {
+            match owner_player_region_hint() {
                 Some((region, owner_id)) => {
-                    if let Some(region) = Self::known_region(&region) {
+                    // No saved / remembered server: keep the one selected in the page.
+                    if let Some(region) = region.as_deref().and_then(Self::known_region) {
                         self.region = region;
                     }
                     riot_id = owner_id;
@@ -44,21 +45,28 @@ impl PlayerScreen {
         self.state = LookupState::Loading;
         cx.notify();
         let task = cx.background_spawn(async move {
-            let profile = fetch_profile(region, &riot_id, &set_name, force)?;
-            // MetaTFT's spelling, so later lookups (and follow refreshes) share one cache entry.
-            if let Err(err) = save_last_search(region, &profile.riot_id) {
-                eprintln!("{err:#}");
-            }
-            if let Err(err) = record_search(region, &profile.riot_id, &profile.rank_text, profile.profile_icon_id, now_ms()) {
-                eprintln!("{err:#}");
-            }
-            anyhow::Ok(profile)
+            fetch_profile(region, &riot_id, &set_name, force)
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |screen, cx| {
                 if screen.request_id != request_id {
                     return;
+                }
+                // Only the lookup still current becomes "last search" / top of the history (a
+                // superseded slower one must not overwrite it). MetaTFT's spelling of the Riot ID,
+                // so later lookups (and follow refreshes) share one cache entry.
+                if let Ok(profile) = &result {
+                    let (riot_id, rank_text, icon) = (profile.riot_id.clone(), profile.rank_text.clone(), profile.profile_icon_id);
+                    cx.background_spawn(async move {
+                        if let Err(err) = save_last_search(region, &riot_id) {
+                            eprintln!("{err:#}");
+                        }
+                        if let Err(err) = record_search(region, &riot_id, &rank_text, icon, now_ms()) {
+                            eprintln!("{err:#}");
+                        }
+                    })
+                    .detach();
                 }
                 screen.state = match result {
                     Ok(profile) => LookupState::Result(Rc::new(profile), Rc::default(), Rc::default()),

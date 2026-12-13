@@ -127,7 +127,7 @@ pub fn get_cached_json<T: DeserializeOwned>(client: &reqwest::blocking::Client, 
             return serde_json::from_slice(&body).with_context(|| format!("{url}: cache hỏng"));
         }
     }
-    if status.is_client_error() {
+    if is_definite_answer(status) {
         // 4xx is an answer (e.g. unknown player), not an outage: no stale fallback.
         return Err(anyhow!("{url} trả về HTTP {status}"));
     }
@@ -153,6 +153,12 @@ pub fn get_cached_json<T: DeserializeOwned>(client: &reqwest::blocking::Client, 
     }
 }
 
+/// A 4xx that is the server's real answer (unknown player, bad request). 408 (timeout) and 429
+/// (rate limit) say "try later" like a 5xx does, so those fall back to a cached body instead.
+pub fn is_definite_answer(status: reqwest::StatusCode) -> bool {
+    status.is_client_error() && status != reqwest::StatusCode::REQUEST_TIMEOUT && status != reqwest::StatusCode::TOO_MANY_REQUESTS
+}
+
 /// Deletes cached responses fetched more than `max_age_ms` ago (or unreadable). Returns how many.
 pub fn prune_older_than(max_age_ms: u64) -> usize {
     let now = crate::metatft_client::now_ms();
@@ -173,4 +179,20 @@ pub fn prune_older_than(max_age_ms: u64) -> usize {
         }
     }
     removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_definite_answer;
+    use reqwest::StatusCode;
+
+    #[test]
+    fn rate_limit_and_timeout_are_outages_other_4xx_are_answers() {
+        for code in [StatusCode::NOT_FOUND, StatusCode::BAD_REQUEST, StatusCode::FORBIDDEN, StatusCode::GONE] {
+            assert!(is_definite_answer(code), "{code}");
+        }
+        for code in [StatusCode::TOO_MANY_REQUESTS, StatusCode::REQUEST_TIMEOUT, StatusCode::BAD_GATEWAY, StatusCode::OK] {
+            assert!(!is_definite_answer(code), "{code}");
+        }
+    }
 }

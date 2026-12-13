@@ -9,7 +9,8 @@ average placements, no stored opponent data). Data: MetaTFT public JSON, cached,
 - Meta pipeline + cache (TTL per endpoint, ETag lookups, season purge, stale fallback).
 - Pages: comps (rich detail tabs), units, items, augments (tier list only), traits, recipes,
   team builder, player profile.
-- Alt-tab UX: quick search (Ctrl+K), shortcuts, pin on top, remembered prefs, Alt+Q show/hide,
+- Alt-tab UX: quick search (Ctrl+K), shortcuts, pin on top, remembered prefs, Alt+Q show/hide the app
+  (during a match it toggles the app over the game),
   collapsible sidebar, accent-insensitive Vietnamese search, cross-links.
 - ~~Coaching page~~ — removed 2026-12-10 (owner: wrong direction; match analysis now lives in the
   AI chat's `get_player_history` tool and the Player page).
@@ -24,13 +25,21 @@ average placements, no stored opponent data). Data: MetaTFT public JSON, cached,
 
 Built, wired, tests green; not yet checked visually in the running app (owner was in a game).
 
-1. **Pinned comps + mini window** — pin 1–3 comps; Alt+W toggles a small always-on-top window with
-   board, carries + items, component priority, levelling. Lighter than MetaTFT's overlay.
+1. **Pinned comps + mini window** — pin exactly one comp (pinning another replaces it); Alt+W toggles a small
+   always-on-top window: a horizontal strip (final board, carry items, open / unpin / hide) that
+   expands into tabs Lên cấp / Trang bị / Tộc/Hệ / Số liệu. Lighter than MetaTFT's overlay.
 2. **Starting components finder** — click the components you hold (e.g. BF Sword + Gloves); get
    the comps/carries that use them best, with craftable items and comp strength.
 3. **Meta shift ("Biến động")** — in-patch trend (rising/falling comps, from MetaTFT daily data,
    works now) + diff vs the previous patch (app keeps one previous-patch snapshot of the same
    season; MetaTFT's API does not serve older patches). New season wipes it.
+
+## Done — in-game mode (v0.2.x)
+
+- When a match starts on the app's monitor, the main window is minimised and a small launcher (logo + drag grip)
+  is shown instead; the pinned comp strip opens too. The logo or Alt+Q shows / hides the app over the game;
+  when the match ends the previous placement is restored. Pinned strip, launcher and the app over the game can
+  be dragged anywhere and the positions are remembered. The old live-board overlay is removed (module parked).
 
 ## Done 2026-12-10 — follow players
 
@@ -83,13 +92,14 @@ Built, wired, tests green; not yet checked visually in the running app (owner wa
 
 4. **Own stats** — covered by the Player page + AI chat analysis.
 5. **Levelling / roll guide** per comp (only if comp details expose it — verify API first).
-6. **Tray + compact mode**: hide to tray, Alt+Q restores; narrow vertical layout for a 2nd screen.
+6. **Tray + compact mode**: hide to tray, Alt+Q restores (Alt+Q already shows / hides the app); narrow vertical layout for a 2nd screen.
 7. **Compare 2–3 comps** side by side: top 4, contested units, shared items/traits.
 8. **Personal notes** per comp (optional).
 
 ## Parked
 
-- **In-game live board / overlay** via Overwolf GEP — needs an approved Overwolf developer account
+- **In-game live board / overlay** via Overwolf GEP (the old overlay window is removed; `overlay_window.rs` is
+  parked and unused) — needs an approved Overwolf developer account
   (`OW_CLI_EMAIL` / `OW_CLI_API_KEY`) and Riot third-party approval. Bridge code is ready
   (`ow-electron-bridge/`). See `deployment-guide.md`.
 

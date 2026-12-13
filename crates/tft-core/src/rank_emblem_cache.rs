@@ -41,6 +41,12 @@ fn with_memo<T>(f: impl FnOnce(&mut EmblemMemo) -> T) -> T {
     f(guard.get_or_insert_with(EmblemMemo::default))
 }
 
+/// Forgets what is known about the files on disk (the season wipe deleted `icons/`), so emblems
+/// are checked and downloaded again instead of being assumed present.
+pub fn forget_disk_state() {
+    with_memo(|m| *m = EmblemMemo::default());
+}
+
 /// Disk existence of an emblem, memoized (present forever, absent for `ABSENT_RECHECK`).
 fn emblem_exists(tier: &str, size: EmblemSize) -> bool {
     let key = (tier.to_string(), size);
