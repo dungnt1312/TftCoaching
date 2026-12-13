@@ -175,10 +175,12 @@ impl CompPlaybookModal {
         self.prev_focus.take()
     }
 
-    /// New meta: details of another set / patch are dropped. True when the open comp is gone
+    /// New meta: details of another set / patch / queue are dropped. True when the open comp is gone
     /// (the caller closes the modal).
     pub fn set_snapshot(&mut self, snapshot: Rc<MetaSnapshot>, cx: &mut Context<Self>) -> bool {
-        let key = format!("{}|{}", snapshot.set_name, snapshot.patch);
+        // The queue is part of the key: comp ids are cluster numbers of one queue's clustering, so
+        // the same id may be another comp in Ranked and in Double Up.
+        let key = format!("{}|{}|{}", snapshot.set_name, snapshot.patch, snapshot.filter.queue.id());
         if key != self.details_key {
             self.details.clear();
             self.detail_state.clear();
