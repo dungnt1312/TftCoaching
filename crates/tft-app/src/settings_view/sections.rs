@@ -12,8 +12,9 @@ use gpui_kit::*;
 /// Riot servers (MetaTFT platform ids), same list as the player page.
 const REGIONS: [&str; 13] = ["VN2", "KR", "JP1", "NA1", "EUW1", "EUN1", "SG2", "TW2", "OC1", "BR1", "LA1", "TR1", "ME1"];
 
-/// Every shortcut of the app (keep in step with `app_shortcuts.rs` / `global_hotkey.rs`).
-const SHORTCUTS: [(&str, &str); 14] = [
+/// Every fixed shortcut of the app (keep in step with `app_shortcuts.rs`); the two global hotkeys
+/// are rebindable and drawn above this list by `hotkey_section`.
+const SHORTCUTS: [(&str, &str); 12] = [
     ("Ctrl+K / Ctrl+F", "Tìm nhanh đội hình, tướng, đồ..."),
     ("Ctrl+1 … Ctrl+0", "Chuyển tới 10 trang đầu ở thanh bên"),
     ("Alt+1 … Alt+5", "Chuyển tab chi tiết đội hình"),
@@ -26,12 +27,10 @@ const SHORTCUTS: [(&str, &str); 14] = [
     ("Ctrl+L", "Mở / đóng Trợ lý AI"),
     ("Ctrl+P", "Ghim cửa sổ luôn nằm trên"),
     ("Ctrl+R", "Làm mới dữ liệu"),
-    ("Alt+Q", "Gọi app lên / ẩn về game (dùng được khi đang chơi)"),
-    ("Alt+W", "Hiện / ẩn cửa sổ đội hình đã ghim"),
 ];
 
 /// One setting: label + hint on the left (fixed width), control on the right.
-fn setting_row(label: &str, hint: Option<&str>, control: impl IntoElement, cx: &App) -> Div {
+pub(super) fn setting_row(label: &str, hint: Option<&str>, control: impl IntoElement, cx: &App) -> Div {
     let tk = tokens(cx);
     h_flex()
         .items_start()
@@ -139,7 +138,7 @@ impl SettingsView {
 
     pub(super) fn shortcuts(&self, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
-        v_flex().gap(px(12.)).child(section_heading("Phím tắt", cx)).child(v_flex().children(SHORTCUTS.into_iter().map(|(keys, what)| {
+        v_flex().gap(px(12.)).child(section_heading("Phím tắt", cx)).child(self.global_hotkeys(cx)).child(v_flex().children(SHORTCUTS.into_iter().map(|(keys, what)| {
             h_flex()
                 .min_h(px(34.))
                 .gap(px(16.))

@@ -4,13 +4,16 @@
 //! - Tài khoản của anh: own Riot ID + server (whose history "Lịch sử của anh" shows, who "anh" is
 //!   for the AI assistant).
 //! - Trợ lý AI: OpenAI-compatible Base URL, model, API key (moved here from the chat panel).
-//! - Phím tắt: every shortcut, for reference.
+//! - Phím tắt: the two rebindable global hotkeys (`hotkey_section`), then every other shortcut
+//!   for reference.
 //! - Dữ liệu: where the app keeps its files, with a button to open the folder.
 //! The owner (`AppRoot`) draws the scrim and applies what the events ask for.
 
+mod hotkey_section;
 mod sections;
 
 use crate::comp_view_parts::new_search_input;
+use crate::hotkey_binding::{HotkeyAction, HotkeyPrefs};
 use crate::design_tokens::{radius, text_size, tokens};
 use crate::ui::ui_button::{ButtonSize, IconButtonVariant, button_icon, ui_icon_button};
 use gpui_kit::component::input::InputState;
@@ -75,6 +78,8 @@ pub enum SettingsEvent {
     SetAutoUpdate(bool),
     /// Dữ liệu > "Kiểm tra ngay" (the result comes back through `set_update_note`).
     CheckUpdateNow,
+    /// Phím tắt: a global hotkey changed (already applied; the owner remembers it).
+    SetHotkeys(HotkeyPrefs),
 }
 
 impl EventEmitter<SettingsEvent> for SettingsView {}
@@ -96,6 +101,14 @@ pub struct SettingsView {
     auto_update: bool,
     /// Result of the last "Kiểm tra ngay": (text, ok).
     update_note: Option<(SharedString, bool)>,
+    /// Global hotkeys (`hotkey_section`): mirror of the prefs, refreshed by `open`.
+    hotkeys: HotkeyPrefs,
+    /// Per action: Windows refused the combination (another program owns it).
+    hotkey_failed: [bool; 2],
+    /// "Đổi" pressed: the action waiting for its new combination + the keystroke interceptor.
+    hotkey_capture: Option<(HotkeyAction, Subscription)>,
+    /// Why the last change of that action was refused.
+    hotkey_note: Option<(HotkeyAction, SharedString)>,
 }
 
 impl SettingsView {
@@ -114,11 +127,17 @@ impl SettingsView {
             note: None,
             auto_update: true,
             update_note: None,
+            hotkeys: HotkeyPrefs::default(),
+            hotkey_failed: [false; 2],
+            hotkey_capture: None,
+            hotkey_note: None,
         }
     }
 
     /// Shows `section` with the current values (settings file re-read, so edits made elsewhere show).
-    pub fn open(&mut self, section: SettingsSection, dark: bool, font_scale: f32, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open(&mut self, section: SettingsSection, dark: bool, font_scale: f32, hotkeys: HotkeyPrefs, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_hotkey_capture(cx);
+        self.hotkeys = hotkeys;
         let s = load_llm_settings();
         self.riot_input.update(cx, |i, cx| i.set_value(s.owner_riot_id.clone(), window, cx));
         self.base_url_input.update(cx, |i, cx| i.set_value(s.base_url.clone(), window, cx));
@@ -180,7 +199,7 @@ impl SettingsView {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.section = s;
                     this.note = None;
-                    cx.notify();
+                    this.cancel_hotkey_capture(cx);
                 }))
         }))
     }

@@ -16,7 +16,7 @@ pub struct UiPrefs {
     pub pinned: bool,
     /// Window origin + size in logical pixels: [x, y, width, height].
     pub window: Option<[f32; 4]>,
-    /// Comp ids shown in the Alt+W mini window, oldest first.
+    /// Comp ids shown in the pinned mini window, oldest first.
     pub pinned_comps: Vec<String>,
     /// Mini window origin in logical pixels: [x, y].
     pub pinned_window_origin: Option<[f32; 2]>,
@@ -31,6 +31,8 @@ pub struct UiPrefs {
     pub launcher_origin: Option<[f32; 2]>,
     /// The app shown over the game: [left, top, right, bottom] in physical screen pixels.
     pub in_game_app_rect: Option<[i32; 4]>,
+    /// Cài đặt > Phím tắt: the two global hotkeys (defaults Alt+Q / Alt+W).
+    pub hotkeys: crate::hotkey_binding::HotkeyPrefs,
 }
 
 fn prefs_file() -> std::path::PathBuf {

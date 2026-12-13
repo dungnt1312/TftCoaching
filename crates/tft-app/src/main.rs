@@ -30,6 +30,7 @@ mod format_helpers;
 mod game_icons;
 mod hex_board_shape;
 mod global_hotkey;
+mod hotkey_binding;
 mod in_game_mode;
 mod pinned_comps_state;
 mod player_history_cache;

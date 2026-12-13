@@ -51,8 +51,20 @@ const MIN_H: f32 = 40.;
 const SCREEN_MARGIN: f32 = 24.;
 /// One comp, like MetaTFT: pinning another replaces it.
 pub const MAX_PINNED: usize = 1;
-/// Global hotkey label shown in the window (the hotkey itself is registered by the owner).
-pub const HOTKEY_LABEL: &str = "Alt+W";
+/// Global hotkey label shown in the window and in the pin tooltips: `{HOTKEY_LABEL}` prints the
+/// current binding of Cài đặt > Phím tắt (the hotkey itself is registered by `global_hotkey`).
+pub static HOTKEY_LABEL: PinnedHotkeyLabel = PinnedHotkeyLabel;
+
+pub struct PinnedHotkeyLabel;
+
+impl std::fmt::Display for PinnedHotkeyLabel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match crate::global_hotkey::label(crate::hotkey_binding::HotkeyAction::TogglePinned) {
+            Some(label) => f.write_str(&label),
+            None => f.write_str("chưa đặt phím tắt"),
+        }
+    }
+}
 
 /// User actions in the window; the owner (AppRoot) handles them.
 pub enum PinnedCompsEvent {

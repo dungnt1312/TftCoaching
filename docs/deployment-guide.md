@@ -40,7 +40,7 @@ only get GEP in **Dev Mode**, which needs an Overwolf Developer Console account
    `overwolf-bridge\` (in this repo).
 3. Start the desktop app, then TFT. The bridge starts with TFT (game id 28164) and posts updates to
    `http://127.0.0.1:47811/gep`; the "Trong trận" page shows "Đang nhận dữ liệu từ Overwolf".
-4. Play TFT in **borderless / windowed** mode and press **Alt+Q** for the overlay.
+4. Play TFT in **borderless / windowed** mode and press **Alt+Q** (default; change it in Cài đặt > Phím tắt) for the overlay.
 
 Try without a match: "Trong trận" → "Thử với bàn cờ mẫu".
 
@@ -48,7 +48,8 @@ Try without a match: "Trong trận" → "Thử với bàn cờ mẫu".
 
 - "Lỗi tải dữ liệu …định dạng…": MetaTFT changed an endpoint — the app keeps the cached data; fix the
   matching struct in `crates/tft-core/src/metatft_raw_*.rs`.
-- Alt+Q does nothing: another program owns the hotkey (log line at start); use the header button.
+- The app hotkey (default Alt+Q) does nothing: another program owns it. Cài đặt > Phím tắt shows
+  "Phím tắt này đang bị chương trình khác dùng"; pick another combination there.
 - Bridge port busy: another instance is running (single port 47811).
 
 ## Release (GitHub)

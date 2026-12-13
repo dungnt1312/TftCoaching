@@ -18,6 +18,12 @@ impl AppRoot {
             SettingsEvent::SetFontScale(scale) => root.set_font_scale(*scale, window, cx),
             SettingsEvent::SetAutoUpdate(on) => root.set_auto_update(*on),
             SettingsEvent::CheckUpdateNow => root.start_update_check(true, cx),
+            SettingsEvent::SetHotkeys(hotkeys) => {
+                root.prefs.hotkeys = hotkeys.clone();
+                root.save_prefs();
+                // Tooltips in every window name the hotkey.
+                cx.refresh_windows();
+            }
             SettingsEvent::Saved(settings) => {
                 let settings = settings.clone();
                 root.screens.chat.update(cx, |chat, cx| chat.apply_settings(settings, cx));
@@ -35,7 +41,8 @@ impl AppRoot {
     pub(crate) fn open_settings(&mut self, section: SettingsSection, window: &mut Window, cx: &mut Context<Self>) {
         let dark = cx.theme().mode.is_dark();
         let scale = text_size::font_scale();
-        self.settings.update(cx, |view, cx| view.open(section, dark, scale, window, cx));
+        let hotkeys = self.prefs.hotkeys.clone();
+        self.settings.update(cx, |view, cx| view.open(section, dark, scale, hotkeys, window, cx));
         self.settings_open = true;
         cx.notify();
     }
@@ -43,6 +50,8 @@ impl AppRoot {
     pub(crate) fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings_open {
             self.settings_open = false;
+            // A recording left running would keep swallowing every key.
+            self.settings.update(cx, |view, cx| view.cancel_hotkey_capture(cx));
             window.focus(&self.focus, cx);
             cx.notify();
         }

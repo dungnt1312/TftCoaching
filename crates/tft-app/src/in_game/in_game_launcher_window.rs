@@ -67,7 +67,10 @@ impl Render for LauncherView {
                     .cursor_pointer()
                     .hover(move |s| s.bg(tk.fill_secondary))
                     .child(img("icons/tft/logo.png").size(px(30.)))
-                    .tooltip(|window, cx| Tooltip::new("Mở / ẩn TftCoaching (Alt+Q)").build(window, cx))
+                    .tooltip(|window, cx| {
+                        let hotkey = crate::global_hotkey::label(crate::hotkey_binding::HotkeyAction::ToggleApp).map(|l| format!(" ({l})")).unwrap_or_default();
+                        Tooltip::new(format!("Mở / ẩn TftCoaching{hotkey}")).build(window, cx)
+                    })
                     .on_click(cx.listener(|view, _, _, cx| {
                         if !view.drag.take_dragged() {
                             cx.emit(LauncherEvent::ToggleApp);

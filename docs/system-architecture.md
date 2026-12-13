@@ -151,10 +151,11 @@ Lõi page under 820px wide (`page_width`, measured by a canvas): tier labels shr
 
 The old live-board overlay (`overlay_window.rs`, a `WindowKind::PopUp` mirroring the live page) is
 removed from the app: the module is parked (`#[allow(dead_code)]`, no caller, no header button, no
-hotkey). Over a match the app uses the in-game pieces instead: the pinned comp window (Alt+W) and
-the in-game launcher / app-over-the-game toggle (Alt+Q), both described below. Global hotkeys are
-Win32 `RegisterHotKey` (`global_hotkey.rs`); all of it works over TFT in borderless/windowed mode,
-not exclusive fullscreen.
+hotkey). Over a match the app uses the in-game pieces instead: the pinned comp window (default
+Alt+W) and the in-game launcher / app-over-the-game toggle (default Alt+Q), both described below.
+Global hotkeys are Win32 `RegisterHotKey` (`global_hotkey.rs`), rebindable in Cài đặt > Phím tắt
+(see "Global hotkeys" under Settings); all of it works over TFT in borderless/windowed mode, not
+exclusive fullscreen.
 
 ## Research extensions (plan `plans/261210-1755-meta-research-extensions/`)
 
@@ -172,7 +173,7 @@ not exclusive fullscreen.
 - **Pinned comp window (in-game)** (`pinned_comps_window.rs`, `pinned_comps/*`, `pinned_comps_state.rs`,
   `app_root_pinned.rs`): like MetaTFT's pinned comp overlay. One comp (`MAX_PINNED = 1`, pinning
   another replaces it; global `PinnedComps`, saved in prefs, dropped when it leaves the meta).
-  Global Alt+W opens a `PopUp` window at the remembered position; `WS_EX_NOACTIVATE` +
+  Its global hotkey (default Alt+W) opens a `PopUp` window at the remembered position; `WS_EX_NOACTIVATE` +
   `WM_MOUSEACTIVATE → MA_NOACTIVATE` keep clicks from stealing focus from the game. Collapsed
   (default) it is one strip (`pinned_comp_strip`): ⋮ drag grip, the final board cheapest first
   (36 px portraits, ★★★ targets, carry items, names, hover cards), open / unpin / hide icons and
@@ -188,7 +189,7 @@ not exclusive fullscreen.
   starts on the monitor the app is on, the main window is minimized (placement saved), a 58×44
   topmost no-activate launcher (⋮ grip + logo) opens 200 px left of the game's top-right corner
   (position kept for the next match) and the pinned comp window opens if a comp is pinned. The
-  logo or Alt+Q shows the app centered over the game at 1300×700 (≤ 90 % of it, topmost) or
+  logo or the app hotkey (default Alt+Q) shows the app centered over the game at 1300×700 (≤ 90 % of it, topmost) or
   minimizes it again. When the match ends the launcher closes and the saved placement comes back
   (still minimized, user's "always on top" restored). App on another monitor: nothing changes.
   Native moves are posted (`spawn_in`) so they never run inside a GPUI update. Dev:
@@ -211,7 +212,11 @@ not exclusive fullscreen.
   - `tft_core::owner_player` resolves the owner: the saved server, else the region of an earlier lookup / follow of that Riot ID, else VN2.
   - Used by "Lịch sử của anh" (`player_history_cache`, never the last searched player) and by the AI chat's player context.
 - **Trợ lý AI:** Base URL, model, API key (moved out of the chat panel). Saving emits `Saved`; the chat reloads its settings (`ChatSidebar::apply_settings`) and the owner history reloads.
-- **Phím tắt:** read-only list; keep it in step with `app_shortcuts.rs` / `global_hotkey.rs`.
+- **Phím tắt:** the two global hotkeys (editable, `settings_view/hotkey_section.rs`), then a read-only list of the fixed shortcuts; keep that list in step with `app_shortcuts.rs`.
+  - **Global hotkeys:** show / hide the app (default Alt+Q) and show / hide the pinned comp window (default Alt+W). A binding is Ctrl / Alt / Shift / Win (at least one) + a letter, digit or F1–F12, or "off" (`hotkey_binding.rs`: text form "Ctrl+Shift+F5", validation, Win32 codes; unit-tested). Kept in `UiPrefs::hotkeys` ("" = off; missing or unreadable text = default).
+  - "Đổi" records the next combination: a `cx.intercept_keystrokes` subscription swallows every key (so Esc cancels instead of closing the window and Ctrl+K does not open quick search) and `global_hotkey::set_suspended(true)` unregisters the current hotkeys meanwhile. The other action's combination is refused. "Tắt" turns one off, "Mặc định" restores the default.
+  - `global_hotkey.rs`: the wanted bindings live in a static (`set_bindings`); a change posts `WM_APP` to the hotkey thread, which unregisters the old ids and registers the new ones (no restart) and reports per action whether Windows refused it. The settings row then shows "Phím tắt này đang bị chương trình khác dùng".
+  - Tooltips read the current binding: `global_hotkey::label(action)` (launcher) and `pinned_comps_window::HOTKEY_LABEL` (a `Display` value, so `{HOTKEY_LABEL}` in the pin / hide tooltips prints it).
 - **Dữ liệu:** cache folder path + "Mở thư mục".
 - **Dev aid:** `TFT_OPEN_SETTINGS=appearance|account|ai|shortcuts|data`.
 ## Comp detail ("Triển khai" modal, the only container)
@@ -502,8 +507,9 @@ hình" loads the board + emblems into the builder. Dev: `TFT_SMEECH_PINS=Lucian,
 
 ## Alt-tab lookup UX
 
-- Alt+Q (global): show the app and open quick search / minimize back to the game; during a match it shows / hides the app over the game (`in_game_mode`).
-- Alt+W (global): show / hide the pinned-comps mini window (`global_hotkey.rs`).
+- App hotkey (global, default Alt+Q): show the app and open quick search / minimize back to the game; during a match it shows / hides the app over the game (`in_game_mode`).
+- Pinned hotkey (global, default Alt+W): show / hide the pinned-comps mini window (`global_hotkey.rs`).
+- Both are rebindable or can be turned off in Cài đặt > Phím tắt (see Settings).
 - Quick search (`command_palette.rs`, Ctrl+K / Ctrl+F / header box): comps, champions, items
   (also by component names), traits, augments, pages; accent-insensitive (`tft_core::text_search`).
 - Shortcuts (`app_shortcuts.rs`): Ctrl+1..9, Ctrl+0 pages (cursor lands in the page search),
@@ -521,7 +527,7 @@ hình" loads the board + emblems into the builder. Dev: `TFT_SMEECH_PINS=Lucian,
 - Screenshots never disturb the player (they may be in a ranked game): only via
   `scripts/capture-offscreen.ps1 -Tab player [-Ticks 12] [-Size 1400x1000]` (debug build). It sets
   `TFT_CAPTURE=1` (`offscreen_capture_mode.rs`): window created hidden + unfocused, then moved left
-  of all monitors as a no-activate tool window (no taskbar, no Alt+Q/Alt+W hotkeys), captured with
+  of all monitors as a no-activate tool window (no taskbar, no global hotkeys), captured with
   `PrintWindow`; scrolling is a posted `WM_MOUSEWHEEL` (cursor never moves). A watchdog kills the
   app if any of its windows overlaps a monitor. Use `TFT_CACHE_DIR` = a copy of the cache so prefs
   stay untouched. Never use SendKeys / computer-use / on-screen windows for checks.
