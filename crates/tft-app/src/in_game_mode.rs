@@ -15,6 +15,8 @@ mod in_game_launcher_control;
 mod in_game_launcher_window;
 #[path = "in_game/in_game_rules.rs"]
 mod in_game_rules;
+#[path = "in_game/tft_mode_gate.rs"]
+mod tft_mode_gate;
 
 use crate::app_root::AppRoot;
 use game_window_probe::Placement;
@@ -22,6 +24,8 @@ use gpui_kit::*;
 use in_game_launcher_window::LauncherView;
 use in_game_rules::{GameProbe, PollAction, PxRect};
 use std::time::Duration;
+use tft_core::local_game_mode_probe::read_game_mode;
+use tft_mode_gate::TftModeGate;
 
 const POLL: Duration = Duration::from_secs(2);
 /// The app over the game (logical px), like MetaTFT's in-game window.
@@ -43,6 +47,10 @@ pub struct InGameMode {
     shown: bool,
     /// The pinned strip was opened by this mode (and closes with the match).
     strip_auto_opened: bool,
+    /// The game rect the default launcher spot was computed for, and whether it was already
+    /// moved once because that rect changed (loading size -> borderless fullscreen).
+    launcher_placed_for: PxRect,
+    launcher_repositioned: bool,
     launcher: Option<AnyWindowHandle>,
     launcher_opening: bool,
     launcher_view: Option<Entity<LauncherView>>,
@@ -74,9 +82,20 @@ pub fn watch(window: &mut Window, cx: &mut Context<AppRoot>) {
         return;
     }
     cx.spawn_in(window, async |this, cx| {
+        // Per-match "is it TFT" verdict (see `tft_mode_gate`); the local API request runs on the
+        // background executor together with the window probe, never on the UI thread.
+        let mut gate = TftModeGate::default();
         loop {
             cx.background_executor().timer(POLL).await;
-            let probe = cx.background_spawn(async { game_window_probe::probe_game() }).await;
+            let asked = gate;
+            let (probe, reading) = cx
+                .background_spawn(async move {
+                    let probe = game_window_probe::probe_game();
+                    (probe, asked.wants_reading(probe).then(read_game_mode).flatten())
+                })
+                .await;
+            gate.observe(probe, reading);
+            let probe = gate.filter(probe);
             if this.update_in(cx, |root, window, cx| root.on_game_poll(probe, window, cx)).is_err() {
                 break;
             }
@@ -89,7 +108,10 @@ impl AppRoot {
     fn on_game_poll(&mut self, probe: GameProbe, window: &mut Window, cx: &mut Context<Self>) {
         match in_game_rules::poll_action(self.in_game.active, probe) {
             PollAction::Enter(game) => self.enter_game(game, window, cx),
-            PollAction::UpdateGame(game) => self.in_game.game = game,
+            PollAction::UpdateGame(game) => {
+                self.in_game.game = game;
+                self.reposition_launcher_for_new_game_rect(game, cx);
+            }
             PollAction::Leave => self.leave_game(window, cx),
             PollAction::Nothing => {}
         }
@@ -98,14 +120,25 @@ impl AppRoot {
     fn enter_game(&mut self, game: PxRect, window: &mut Window, cx: &mut Context<Self>) {
         let Some(raw) = game_window_probe::raw_handle(window) else { return };
         let Some(saved) = game_window_probe::save_placement(raw) else { return };
-        // App on another monitor: it does not cover the game, leave it alone.
-        if !in_game_rules::app_on_game_monitor(saved.normal_rect(), game) {
+        // App on another monitor: it does not cover the game, leave it alone. Screen space on both
+        // sides (`GetWindowRect`); the placement rect is workspace space and only stands in for a
+        // minimized window, whose real rect is the parked origin.
+        let app_rect = if game_window_probe::is_iconic(raw) { None } else { game_window_probe::window_rect(raw) };
+        if !in_game_rules::app_on_game_monitor(app_rect.unwrap_or_else(|| saved.normal_rect()), game) {
             return;
         }
         // Before minimizing: the launcher goes on the monitor the app (and so the game) is on.
         let (origin, display_id) = self.launcher_spot(game, window, cx);
         let saved_bounds = window.window_bounds().get_bounds();
-        self.in_game = InGameMode { game, saved: Some(saved), saved_bounds: Some(saved_bounds), active: true, ..std::mem::take(&mut self.in_game) };
+        self.in_game = InGameMode {
+            game,
+            launcher_placed_for: game,
+            launcher_repositioned: false,
+            saved: Some(saved),
+            saved_bounds: Some(saved_bounds),
+            active: true,
+            ..std::mem::take(&mut self.in_game)
+        };
         window.minimize_window();
         self.open_launcher(origin, display_id, window, cx);
         if !crate::pinned_comps_state::pinned_ids(cx).is_empty() && !self.pinned_comps.window.read(cx).is_open() {
@@ -140,6 +173,8 @@ impl AppRoot {
             self.in_game.shown = false;
             self.remember_in_game_app_rect(window);
             window.minimize_window();
+            // Posted (like every native window call here): the game gets its focus back.
+            cx.spawn_in(window, async |_, _| game_window_probe::focus_game()).detach();
             return;
         }
         self.show_in_game_app(window, cx);
@@ -154,11 +189,8 @@ impl AppRoot {
         let game = self.in_game.game;
         let rect = in_game_rules::usable_app_rect(self.prefs.in_game_app_rect, game)
             .unwrap_or_else(|| game.centered((OVERLAY_W * scale) as i32, (OVERLAY_H * scale) as i32));
-        cx.spawn_in(window, async move |_, cx| {
-            game_window_probe::show_over_game(raw, rect);
-            cx.update(|window, _| window.activate_window()).ok();
-        })
-        .detach();
+        // Posted: the native call resizes this window, which must not happen inside an update.
+        cx.spawn_in(window, async move |_, _| game_window_probe::show_over_game(raw, rect)).detach();
     }
 
     /// The main window's rect to remember on close (logical px: x, y, w, h), or `None` when

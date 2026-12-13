@@ -98,6 +98,13 @@ pub fn default_launcher_origin(game: PxRect, scale: f32, launcher_w: f32) -> (f3
     (game.right as f32 / scale - LAUNCHER_RIGHT - launcher_w, game.top as f32 / scale + LAUNCHER_TOP)
 }
 
+/// The default launcher spot was computed for `placed_for`; the game window has since changed to
+/// `now` (loading size -> borderless fullscreen). Move it once, and only when the user has no
+/// saved launcher spot of his own (a saved or dragged one is never overridden).
+pub fn should_reposition_launcher(placed_for: PxRect, now: PxRect, has_saved_origin: bool, already_moved: bool) -> bool {
+    !has_saved_origin && !already_moved && placed_for != now
+}
+
 /// The remembered rect of the app over the game, if it is still usable for this game window.
 pub fn usable_app_rect(saved: Option<[i32; 4]>, game: PxRect) -> Option<PxRect> {
     saved
@@ -197,6 +204,15 @@ mod tests {
         let game = PxRect { left: 2560, top: 0, right: 5120, bottom: 1440 };
         let (x, y) = default_launcher_origin(game, 1.25, 58.);
         assert_eq!((x, y), (5120. / 1.25 - 200. - 58., 10.));
+    }
+
+    #[test]
+    fn launcher_moves_once_for_a_changed_game_rect_without_saved_spot() {
+        let loading = PxRect { left: 100, top: 100, right: 1380, bottom: 820 };
+        assert!(should_reposition_launcher(loading, SCREEN, false, false));
+        assert!(!should_reposition_launcher(SCREEN, SCREEN, false, false), "same rect");
+        assert!(!should_reposition_launcher(loading, SCREEN, true, false), "user's own spot");
+        assert!(!should_reposition_launcher(loading, SCREEN, false, true), "only once");
     }
 
     #[test]

@@ -13,7 +13,8 @@ mod imp {
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
         FindWindowW, GetWindowPlacement, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, SW_SHOWMAXIMIZED, SW_SHOWNORMAL, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPlacement, SetWindowPos, ShowWindow, WINDOWPLACEMENT,
+        WPF_RESTORETOMAXIMIZED,
     };
     use windows::core::w;
 
@@ -93,16 +94,37 @@ mod imp {
         }
     }
 
-    /// Shows the window un-maximized at `rect`, above the (borderless) game.
+    /// Shows the window un-maximized / un-minimized at the screen rect `rect`, above the
+    /// (borderless) game, and takes the foreground. No input is synthesised (gpui's
+    /// `activate_window` sends an Alt key press): the Alt+Q hotkey / the click that got us here
+    /// grants this process the right to call `SetForegroundWindow`.
     pub fn show_over_game(raw: isize, rect: PxRect) {
-        let Some(Placement(mut wp)) = save_placement(raw) else { return };
-        wp.flags = Default::default();
-        wp.showCmd = SW_SHOWNORMAL.0 as u32;
-        wp.rcNormalPosition = RECT { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
-        // SAFETY: raw is a live window of this process.
+        // SAFETY: raw is a live window of this process. `SetWindowPos` works in screen space (the
+        // window placement would be workspace space, offset by the taskbar).
         unsafe {
-            let _ = SetWindowPlacement(hwnd(raw), &wp);
-            let _ = SetWindowPos(hwnd(raw), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+            let _ = ShowWindow(hwnd(raw), SW_SHOWNORMAL);
+            let _ = SetWindowPos(hwnd(raw), Some(HWND_TOPMOST), rect.left, rect.top, rect.width(), rect.height(), SWP_SHOWWINDOW);
+            let _ = SetForegroundWindow(hwnd(raw));
+        }
+    }
+
+    /// Gives the keyboard focus back to the game window (after the app hid itself over it).
+    pub fn focus_game() {
+        // SAFETY: plain lookup of a top-level window by class name, then a foreground request.
+        unsafe {
+            if let Ok(game) = FindWindowW(w!("RiotWindowClass"), None) {
+                if !IsIconic(game).as_bool() {
+                    let _ = SetForegroundWindow(game);
+                }
+            }
+        }
+    }
+
+    /// Moves a window of this process to the screen position (px) without resizing or activating.
+    pub fn move_window(raw: isize, x: i32, y: i32) {
+        // SAFETY: raw is a live window of this process (a closed one just fails).
+        unsafe {
+            let _ = SetWindowPos(hwnd(raw), None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
     }
 }
@@ -134,8 +156,10 @@ mod imp {
     }
     pub fn restore_placement(_raw: isize, _saved: Placement, _topmost: bool) {}
     pub fn show_over_game(_raw: isize, _rect: PxRect) {}
+    pub fn focus_game() {}
+    pub fn move_window(_raw: isize, _x: i32, _y: i32) {}
 }
 
-pub use imp::{Placement, is_iconic, probe_game, restore_placement, save_placement, show_over_game, window_rect};
+pub use imp::{Placement, focus_game, is_iconic, move_window, probe_game, restore_placement, save_placement, show_over_game, window_rect};
 
 pub use crate::window_drag_mover::raw_handle;

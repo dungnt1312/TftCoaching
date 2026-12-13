@@ -28,6 +28,7 @@ pub mod item_detail_client;
 pub mod item_detail_raw;
 pub mod item_detail_stats;
 pub mod level_xp_calculator;
+pub mod local_game_mode_probe;
 pub mod llm_chat_agent_loop;
 pub mod llm_chat_protocol;
 pub mod llm_chat_tool_board;

@@ -2,7 +2,8 @@
 //! it and remembering where the user dragged it.
 
 use super::in_game_launcher_window::{self, LAUNCHER_W, LauncherEvent, LauncherView};
-use super::in_game_rules::{PxRect, default_launcher_origin};
+use super::game_window_probe;
+use super::in_game_rules::{PxRect, default_launcher_origin, should_reposition_launcher};
 use crate::app_root::AppRoot;
 use gpui_kit::*;
 
@@ -67,6 +68,32 @@ impl AppRoot {
         if let Some(handle) = self.in_game.launcher.take() {
             handle.update(cx, |_, window, _| window.remove_window()).ok();
         }
+    }
+
+    /// The game rect changed after the launcher got its default spot (the window first shows at
+    /// its loading size, then goes borderless fullscreen): put the launcher at the default spot of
+    /// the new rect, once. Never when the user has a saved spot.
+    pub(super) fn reposition_launcher_for_new_game_rect(&mut self, game: PxRect, cx: &mut Context<Self>) {
+        let state = &self.in_game;
+        if !should_reposition_launcher(state.launcher_placed_for, game, self.prefs.launcher_origin.is_some(), state.launcher_repositioned) {
+            return;
+        }
+        // Still opening: the next poll retries.
+        let Some(handle) = state.launcher else { return };
+        self.in_game.launcher_repositioned = true;
+        self.in_game.launcher_placed_for = game;
+        // Posted, like the drag mover: the native move must not run inside an update.
+        cx.spawn(async move |_, cx| {
+            let target = handle.update(cx, |_, window, _| {
+                let scale = window.scale_factor();
+                let (x, y) = default_launcher_origin(game, scale, LAUNCHER_W);
+                (game_window_probe::raw_handle(window), (x * scale).round() as i32, (y * scale).round() as i32)
+            });
+            if let Ok((Some(raw), x, y)) = target {
+                game_window_probe::move_window(raw, x, y);
+            }
+        })
+        .detach();
     }
 
     /// Launcher dragged: open it there in the next matches too.

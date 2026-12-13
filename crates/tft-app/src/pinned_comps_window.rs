@@ -35,7 +35,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use tft_core::comp_details::CompDetails;
 use tft_core::meta_snapshot::MetaSnapshot;
@@ -76,8 +76,8 @@ pub struct PinnedCompsView {
     /// Compact detail of the pinned comp, built when first expanded.
     detail: Option<Entity<CompDetailView>>,
     details: HashMap<String, Rc<CompDetails>>,
-    /// Comp whose details are being fetched.
-    loading: Option<String>,
+    /// Comps whose details are being fetched (several can be in flight when the pin changes).
+    loading: HashSet<String>,
     _detail_events: Option<Subscription>,
     /// Set while a press drags the window, so its final click is ignored.
     drag: crate::window_drag_mover::DragFlag,
@@ -94,7 +94,7 @@ impl PinnedCompsView {
             fit_request: Rc::new(Cell::new(0.)),
             detail: None,
             details: HashMap::new(),
-            loading: None,
+            loading: HashSet::new(),
             _detail_events: None,
             drag: Default::default(),
         }
