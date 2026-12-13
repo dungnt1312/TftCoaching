@@ -1,5 +1,5 @@
 //! Fixed top of the playbook modal: tier, title, levelling / difficulty, headline stats and the
-//! buttons (Hỏi AI, Ghim, "Xem trên trang Đội hình", ✕).
+//! buttons (Hỏi AI, "Chép mã Team Planner", Ghim, "Xem trên trang Đội hình", ✕).
 
 use super::{CompPlaybookModal, PlaybookEvent};
 use crate::comp_view_parts::tier_badge;
@@ -60,6 +60,12 @@ impl CompPlaybookModal {
             .gap(px(8.))
             .children(self.back_button(cx))
             .child(ask_ai_button("pb", &comp.id, &comp.title, ButtonVariant::Secondary, cx))
+            .child(crate::riot_planner_code_copy::planner_code_icon_button(
+                &format!("pb-{}", comp.id),
+                tft_core::riot_team_planner_code::code_for_units(snapshot, &comp.units),
+                ButtonSize::Md,
+                cx,
+            ))
             .child(
                 ui_button("pb-pin", if pinned { ButtonVariant::Selected } else { ButtonVariant::Secondary }, ButtonSize::Md, false, false, cx)
                     .child(crate::ui::ui_button::button_icon("pushpin", 15.)).child(if pinned { "Bỏ ghim" } else { "Ghim" })

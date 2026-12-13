@@ -79,6 +79,7 @@ pub mod player_style_tags;
 pub mod previous_patch_snapshot_store;
 pub mod profile_icon_cache;
 pub mod rank_emblem_cache;
+pub mod riot_team_planner_code;
 pub mod season_cache;
 pub mod shop_odds_calculator;
 pub mod starting_components_finder;

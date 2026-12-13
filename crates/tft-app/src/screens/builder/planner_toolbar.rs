@@ -1,14 +1,17 @@
-//! Team builder toolbar: unit count, clear, copy / paste a share code (clipboard), save under a
-//! name, and the saved boards list (load / delete). One notice line shows the last outcome.
+//! Team builder toolbar: unit count, clear, copy / paste a share code (clipboard), copy the game's
+//! Team Planner code ("Dán mã" reads both kinds), save under a name, and the saved boards list
+//! (load / delete). One notice line shows the last outcome.
 
 use crate::comp_view_parts::search_box;
 use crate::design_tokens::{radius, text_size, tokens};
 use crate::game_icons::{IconKind, game_icon};
 use crate::screens::builder_screen::BuilderScreen;
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, button_icon, ui_button};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use tft_core::riot_team_planner_code::{board_from_code, code_for_units};
 use tft_core::team_planner_board::{TeamBoard, decode_board, encode_board};
 
 impl BuilderScreen {
@@ -16,6 +19,19 @@ impl BuilderScreen {
         let code = encode_board(self.board());
         cx.write_to_clipboard(ClipboardItem::new_string(code));
         self.notice = Some("Đã sao chép mã đội hình — gửi cho bạn để họ bấm \"Dán mã\".".into());
+        cx.notify();
+    }
+
+    /// "Chép mã Team Planner": the game's own code (champions only) for its Team Planner.
+    fn copy_planner_code(&mut self, cx: &mut Context<Self>) {
+        let code = self.snapshot.as_ref().and_then(|s| code_for_units(s, &self.board().units()));
+        self.notice = Some(match code {
+            Some(code) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(code));
+                "Đã chép mã Team Planner — dán trong Team Planner của game.".into()
+            }
+            None => "Chưa tạo được mã Team Planner: bàn cờ cần 1–10 tướng và mùa này phải có mã tướng.".into(),
+        });
         cx.notify();
     }
 
@@ -29,7 +45,8 @@ impl BuilderScreen {
 
     fn paste_code(&mut self, cx: &mut Context<Self>) {
         let text = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
-        let decoded = self.snapshot.as_ref().and_then(|s| decode_board(&text, s));
+        // Our share code first, then the game's Team Planner code (champions only).
+        let decoded = self.snapshot.as_ref().and_then(|s| decode_board(&text, s).or_else(|| board_from_code(s, &text)));
         match decoded {
             Some(board) => self.load_team_board(board, "Đã dán đội hình từ mã.", cx),
             None => {
@@ -119,7 +136,16 @@ impl BuilderScreen {
             })))
             .child(div().flex_1())
             .child(button("planner-copy", "copy", "Sao chép mã", cx).on_click(cx.listener(|this, _, _, cx| this.copy_code(cx))))
-            .child(button("planner-paste", "download", "Dán mã", cx).on_click(cx.listener(|this, _, _, cx| this.paste_code(cx))))
+            .child(
+                button("planner-copy-riot", "share", "Chép mã Team Planner", cx)
+                    .tooltip(|window, cx| Tooltip::new(crate::riot_planner_code_copy::COPY_TIP).build(window, cx))
+                    .on_click(cx.listener(|this, _, _, cx| this.copy_planner_code(cx))),
+            )
+            .child(
+                button("planner-paste", "download", "Dán mã", cx)
+                    .tooltip(|window, cx| Tooltip::new("Dán mã đội hình của app hoặc mã Team Planner của game").build(window, cx))
+                    .on_click(cx.listener(|this, _, _, cx| this.paste_code(cx))),
+            )
             .child(div().ml(px(10.)).child(search_box(&self.save_name, Some(170.), cx)))
             .child(
                 ui_button("planner-save", ButtonVariant::Primary, ButtonSize::Sm, false, false, cx)

@@ -34,6 +34,7 @@ mod hotkey_binding;
 mod in_game_mode;
 mod pinned_comps_state;
 mod player_history_cache;
+mod riot_planner_code_copy;
 mod pinned_comps_window;
 mod settings_view;
 mod stats_filter_bar;

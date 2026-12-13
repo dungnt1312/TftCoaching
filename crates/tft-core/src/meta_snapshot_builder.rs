@@ -358,6 +358,22 @@ fn strip_markup(text: &str) -> String {
     out
 }
 
+/// Forms the lookup lists without a Team Planner id (Nidalee's cougar, an evolved Seraphine) take
+/// the id of the champion with the same name, when that name has exactly one id (the two Akalis
+/// keep their own).
+fn share_planner_codes_by_name(units: &mut HashMap<String, UnitInfo>) {
+    let mut by_name: HashMap<String, Option<u16>> = HashMap::new();
+    for unit in units.values() {
+        if let Some(code) = unit.planner_code {
+            // A second, different id for the same name makes the name ambiguous (None).
+            by_name.entry(unit.name.clone()).and_modify(|known| *known = known.filter(|k| *k == code)).or_insert(Some(code));
+        }
+    }
+    for unit in units.values_mut().filter(|u| u.planner_code.is_none()) {
+        unit.planner_code = by_name.get(&unit.name).copied().flatten();
+    }
+}
+
 fn install_lookup(snapshot: &mut MetaSnapshot, lookup: RawLookup) {
     for unit in lookup.units {
         let ability = unit.ability.as_ref().map(|a| unit_ability(&unit, a));
@@ -365,12 +381,14 @@ fn install_lookup(snapshot: &mut MetaSnapshot, lookup: RawLookup) {
         let role = lookup.roles.get(&unit.role).and_then(Value::as_str).unwrap_or_default().to_string();
         let name = if unit.name.is_empty() { pretty_id(&unit.api_name) } else { unit.name };
         let unlock = unit.unlock.as_ref().and_then(unit_unlock);
-        let info = UnitInfo { name, cost: unit.cost.unwrap_or(1.).clamp(0., 255.) as u8, traits: unit.trait_api_names, ability, stats, role, unlock, ..Default::default() };
+        let planner_code = unit.code_value.filter(|c| c.fract() == 0. && (1. ..=4095.).contains(c)).map(|c| c as u16);
+        let info = UnitInfo { name, cost: unit.cost.unwrap_or(1.).clamp(0., 255.) as u8, traits: unit.trait_api_names, ability, stats, role, unlock, planner_code, ..Default::default() };
         for asset in unit.asset_names {
             snapshot.units.insert(asset, info.clone());
         }
         snapshot.units.entry(unit.api_name).or_insert(info);
     }
+    share_planner_codes_by_name(&mut snapshot.units);
     for t in lookup.traits {
         let en = if t.en_name.is_empty() { t.name.clone() } else { t.en_name };
         let breakpoints = t.effects.iter().map(|e| e.min_units).filter(|n| *n > 0).collect();

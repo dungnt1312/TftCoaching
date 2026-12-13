@@ -118,7 +118,7 @@ impl CompsScreen {
     }
 
     /// The two icons for the comp at `_index` (row clicks are not triggered by them).
-    pub(crate) fn board_action_icons(&self, _index: usize, comp_id: &str, cx: &mut Context<Self>) -> [Stateful<Div>; 2] {
+    pub(crate) fn board_action_icons(&self, _index: usize, comp_id: &str, cx: &mut Context<Self>) -> [Stateful<Div>; 3] {
         let copied = self.copied_comp.as_deref() == Some(comp_id);
         let loading = |action: BoardAction| self.importing_comp.as_ref().is_some_and(|(id, a)| id == comp_id && *a == action);
         let copying = loading(BoardAction::Copy);
@@ -147,6 +147,12 @@ impl CompsScreen {
                 cx.stop_propagation();
                 this.run_with_details(id.clone(), BoardAction::Import, cx);
             }));
-        [copy, import]
+        // "Chép mã Team Planner": the game's own code (champions only), pasted in its Team Planner.
+        let planner_code = self.snapshot.as_ref().and_then(|s| {
+            let comp = s.comps.iter().find(|c| c.id == comp_id)?;
+            tft_core::riot_team_planner_code::code_for_units(s, &comp.units)
+        });
+        let planner = crate::riot_planner_code_copy::planner_code_icon_button(&format!("row-{comp_id}"), planner_code, ButtonSize::Sm, cx);
+        [copy, import, planner]
     }
 }

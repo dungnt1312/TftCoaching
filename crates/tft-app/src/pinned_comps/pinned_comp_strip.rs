@@ -1,7 +1,7 @@
 //! The always-visible strip of the pinned window, like MetaTFT's: the pinned comp's final board
 //! (cheapest first) as champion portraits with ★★★ above 3★ targets, carry items on the
 //! portrait's bottom edge and the name under it. Drags from anywhere (⋮ marks it). Right:
-//! "open in app", "unpin", "hide" and the ˅/˄ expand toggle.
+//! "open in app", "unpin", "hide", then "copy Team Planner code" and the ˅/˄ expand toggle.
 
 use super::{HOTKEY_LABEL, PinnedCompsEvent, PinnedCompsView};
 use crate::comp_view_parts::hover_card;
@@ -76,6 +76,11 @@ pub(super) fn strip(view: &PinnedCompsView, cx: &mut Context<PinnedCompsView>) -
     top = top.child(icon("pinned-close", "close", format!("Ẩn ({HOTKEY_LABEL})"), cx).on_click(cx.listener(|view, _, _, cx| view.click(PinnedCompsEvent::Close, cx))));
     let (chevron, tip) = if view.collapsed { ("chevron-down", "Mở rộng: lên cấp, trang bị, tộc/hệ, số liệu") } else { ("chevron-up", "Thu gọn") };
     let toggle = comp.is_some().then(|| icon("pinned-toggle", chevron, tip.into(), cx).on_click(cx.listener(|view, _, _, cx| if !view.drag.take_dragged() { view.toggle_collapsed(cx) })));
+    // "Chép mã Team Planner" sits left of the toggle, in the room the wider top row leaves free.
+    let planner = comp.as_ref().map(|(snapshot, comp)| {
+        let code = tft_core::riot_team_planner_code::code_for_units(snapshot, &comp.units);
+        crate::riot_planner_code_copy::planner_code_icon_button("pinned", code, ButtonSize::Sm, cx).size(px(BUTTON))
+    });
     let side = v_flex()
         .flex_none()
         .h_full()
@@ -84,7 +89,7 @@ pub(super) fn strip(view: &PinnedCompsView, cx: &mut Context<PinnedCompsView>) -
         .py(px(3.))
         .pr(px(3.))
         .child(top)
-        .children(toggle);
+        .child(h_flex().gap(px(1.)).children(planner).children(toggle));
     h_flex()
         .id("pinned-strip")
         .flex_none()

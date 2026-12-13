@@ -55,6 +55,10 @@ pub struct RawLookupUnit {
     /// Set mechanic: units that are not in the shop until a condition is met.
     #[serde(default, deserialize_with = "null_as_default")]
     pub unlock: Option<RawUnitUnlock>,
+    /// Riot's Team Planner id (1001 for Ahri in Set 19; the same number as CommunityDragon's
+    /// `team_planner_code`). Missing on forms that are not in the planner (Nidalee's cougar).
+    #[serde(default, deserialize_with = "null_as_default", rename = "codeValue")]
+    pub code_value: Option<f64>,
 }
 
 #[derive(Debug, Default, Deserialize)]

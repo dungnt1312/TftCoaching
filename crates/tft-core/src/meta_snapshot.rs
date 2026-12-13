@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Bumped whenever the cached shape or derived fields change; older caches are refetched.
-pub const SNAPSHOT_FORMAT_VERSION: u32 = 7;
+pub const SNAPSHOT_FORMAT_VERSION: u32 = 8;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MetaSnapshot {
@@ -59,6 +59,9 @@ pub struct UnitInfo {
     /// Set mechanic: the unit only appears in the shop after this is unlocked (None = always).
     #[serde(default)]
     pub unlock: Option<UnitUnlock>,
+    /// Riot's Team Planner id of the champion (`riot_team_planner_code`); None when unknown.
+    #[serde(default)]
+    pub planner_code: Option<u16>,
 }
 
 /// How a locked unit is unlocked in a game (MetaTFT lookup `unit.unlock`).
