@@ -1,11 +1,11 @@
 //! "Thêm tướng nào tốt nhất" / "Trang bị" / "Tộc hệ": breakdowns of the current query, best
-//! average placement first. Clicking a row adds it to the query. Hạng TB is coloured against the
-//! query's own average (green = the extra condition helps).
+//! average placement first. Clicking a row adds it to the query. Hạng TB and its
+//! change "± Hạng" are coloured against the query's own average (green = the extra condition helps).
 
 use gpui_kit::component::scroll::ScrollableElement as _;
 use super::super::ExplorerScreen;
 use crate::design_tokens::{radius, text_size, tokens};
-use crate::format_helpers::{avg_place, fmt_games, pct1};
+use crate::format_helpers::{avg_place, fmt_games, pct1, place_change};
 use crate::game_icons::{IconKind, game_icon};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -110,7 +110,7 @@ pub(crate) fn table_card(title: String, toolbar: Option<Div>, hint: &str, id: Sh
     let head = |text: &str, w: f32| div().flex_none().w(px(w)).text_right().child(text.to_string());
     v_flex()
         .flex_1()
-        .min_w(px(340.))
+        .min_w(px(388.))
         .gap(px(4.))
         .p(px(10.))
         .rounded(px(radius::LG))
@@ -133,6 +133,7 @@ pub(crate) fn table_card(title: String, toolbar: Option<Div>, hint: &str, id: Sh
                 .text_color(tk.text_secondary)
                 .child(div().flex_1().child(hint.to_string()))
                 .child(head("Hạng TB", 52.))
+                .child(head("± Hạng", 42.))
                 .child(head("Top 4", 48.))
                 .child(head("Nhất", 44.))
                 .child(head("Trận", 42.)),
@@ -149,14 +150,16 @@ pub(crate) fn table_card(title: String, toolbar: Option<Div>, hint: &str, id: Sh
         )
 }
 
-/// Hạng TB (green / red against the query's own `base` average), Top 4, Nhất, Trận.
-pub(crate) fn stat_cells(stats: &ExplorerStats, base: f64, cx: &App) -> [Div; 4] {
+/// Hạng TB, ± (placement change against the query's own `base` average, green = better), Top 4,
+/// Nhất, Trận.
+pub(crate) fn stat_cells(stats: &ExplorerStats, base: f64, cx: &App) -> [Div; 5] {
     let tk = tokens(cx);
     let diff = stats.avg_place - base;
     let color = if diff <= -0.1 { tk.success } else if diff >= 0.1 { tk.danger } else { tk.text };
     let num = |w: f32, text: String| div().flex_none().w(px(w)).text_right().child(text);
     [
         num(52., avg_place(stats.avg_place)).text_color(color).font_weight(FontWeight::SEMIBOLD),
+        num(42., place_change(diff)).text_color(color),
         num(48., pct1(stats.top4)),
         num(44., pct1(stats.win)),
         num(42., fmt_games(stats.games as f64)).text_color(tk.text_secondary),

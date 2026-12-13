@@ -4,7 +4,7 @@ use serde_json::Value;
 use tft_core::meta_snapshot::MetaComp;
 use tft_core::meta_stats_filter::StatsFilter;
 use tft_core::metatft_explorer_client::explorer_url;
-use tft_core::metatft_explorer_query::ExplorerQuery;
+use tft_core::metatft_explorer_query::{ExplorerQuery, ItemCond, TraitCond, UnitCond};
 use tft_core::metatft_explorer_result::*;
 
 fn fixture(text: &str) -> Value {
@@ -34,6 +34,49 @@ fn query_params_cover_every_condition_kind() {
     q.set_unit("DA_Jhin19", 1); // replaces, never duplicates
     assert_eq!(q.units.len(), 2);
     assert!(q.params().contains("&unit_unique=DA_Jhin19-1"));
+}
+
+#[test]
+fn exclusions_negate_the_whole_value_once() {
+    let mut q = ExplorerQuery::default();
+    q.put_unit(UnitCond { excluded: true, ..UnitCond::new("DA_Thresh19", 1) });
+    q.put_unit(UnitCond { excluded: true, ..UnitCond::new("DA_Jhin19", 3) });
+    q.put_item(ItemCond { item: "DA_Bloodthirster".into(), on_unit: None, count: 1, excluded: true });
+    q.put_item(ItemCond { item: "DA_InfinityEdge".into(), on_unit: Some("DA_Sona19".into()), count: 1, excluded: true });
+    q.put_trait(TraitCond { id: "DA_Virtuosos19".into(), min_tier: 1, max_tier: 3, excluded: true });
+    assert_eq!(
+        q.params(),
+        "&unit_unique=!DA_Thresh19-1\
+         &unit_tier_numitems_unique=!DA_Jhin19-1_3_.*,DA_Jhin19-1_4_.*\
+         &item_unique=!DA_Bloodthirster-1\
+         &unit_item_unique=!DA_Sona19-1%26DA_InfinityEdge-1\
+         &trait=!DA_Virtuosos19_1,DA_Virtuosos19_2,DA_Virtuosos19_3"
+    );
+    assert_eq!(q.main_unit(), None, "an excluded unit has no items / builds to show");
+    q.set_unit("DA_Sona19", 1);
+    assert_eq!(q.main_unit(), Some("DA_Sona19"));
+    // Wanting an excluded item again flips the condition instead of being ignored.
+    q.add_item("DA_Bloodthirster", None);
+    assert!(q.params().contains("&item_unique=DA_Bloodthirster-1"));
+    // Excluding a unit drops the items pinned on it.
+    q.put_unit(UnitCond { excluded: true, ..UnitCond::new("DA_Sona19", 1) });
+    assert_eq!(q.items.len(), 1);
+}
+
+#[test]
+fn unit_star_and_item_count_pairs() {
+    let param = |cond: UnitCond| {
+        let mut q = ExplorerQuery::default();
+        q.put_unit(cond);
+        q.params()
+    };
+    let any_star = UnitCond::new("U", 1);
+    assert_eq!(param(UnitCond { items: Some(0), ..any_star.clone() }), "&unit_tier_numitems_unique=U-1_.*_0");
+    assert_eq!(param(UnitCond { items: Some(2), ..any_star.clone() }), "&unit_tier_numitems_unique=U-1_.*_2,U-1_.*_3");
+    assert_eq!(param(UnitCond { exact_star: true, ..any_star.clone() }), "&unit_tier_numitems_unique=U-1_1_.*");
+    assert_eq!(param(UnitCond { exact_star: true, items: Some(3), ..UnitCond::new("U", 2) }), "&unit_tier_numitems_unique=U-1_2_3");
+    assert_eq!(param(UnitCond { items: Some(9), ..UnitCond::new("U", 3) }), "&unit_tier_numitems_unique=U-1_3_3,U-1_4_3");
+    assert_eq!(param(any_star), "&unit_unique=U-1");
 }
 
 #[test]

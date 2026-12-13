@@ -121,6 +121,7 @@ fn split_json(s: &MetaSnapshot, result: &ExplorerResult) -> Value {
             let name = match (result.split, &r.key) {
                 (SplitKind::ExtraTraits, Some(id)) => format!("+{} {}", r.extra, s.trait_name(id)),
                 (SplitKind::ExtraTraits, None) => "không dư tướng tộc nào".to_string(),
+                (SplitKind::Level, key) => format!("cấp {}", key.as_deref().unwrap_or("?")),
                 (_, key) => key.clone().unwrap_or_default(),
             };
             let mut row = with_stats(json!({"name": name, "share": round2(r.share)}), &r.stats);
@@ -131,6 +132,10 @@ fn split_json(s: &MetaSnapshot, result: &ExplorerResult) -> Value {
         })
         .collect();
     let mut out = json!({"kind": result.split.endpoint(), "rows": rows});
+    if result.split == SplitKind::Level {
+        // Unlike `overall`, these rows are not limited to the query's level.
+        out["ignores_level_condition"] = json!(true);
+    }
     if result.split == SplitKind::Rank {
         // Unlike `overall`, these rows are not limited to the rank filter.
         out["all_ranks"] = json!(true);
@@ -184,7 +189,7 @@ impl ChatTool for ExploreCombination {
         "Trang Khám phá (MetaTFT Explorer): thống kê mọi tổ hợp bất kỳ (kể cả đội ngoài meta / đội dị) gồm tướng (sao tối thiểu), \
 trang bị (có thể trên một tướng), tộc hệ (số tướng tối thiểu), cấp người chơi; các điều kiện là AND. Trả về hạng TB / top 4 / \
 thắng / số trận, tướng - đồ - tộc nên thêm, bộ đồ hay dùng của tướng đầu tiên, các bàn cờ đầy đủ hay gặp (board_size tướng) và \
-đội meta tương ứng, cộng một bảng breakdown (dư +1 tộc / server / rank). Dùng khi hỏi 'X với Y có mạnh không', \
+đội meta tương ứng, cộng một bảng breakdown (dư +1 tộc / cấp / server / rank). Dùng khi hỏi 'X với Y có mạnh không', \
 'đội dị/ngoài meta dùng X', 'X nên cầm gì', 'cấp 8 hay 9', 'có nên cầm ấn/thêm tướng tộc', 'đội này mạnh ở rank/server nào'."
     }
     fn parameters(&self, _ctx: &ToolContext) -> Value {
@@ -199,8 +204,9 @@ thắng / số trận, tướng - đồ - tộc nên thêm, bộ đồ hay dùng
                 "name": {"type": "string"}, "min_units": {"type": "integer", "description": "Số tướng tộc tối thiểu, VD 4 = Classical 4 trở lên; bỏ trống = mốc đầu"}}, "required": ["name"]}},
             "level": {"type": "integer", "description": "Cấp người chơi cuối trận (đúng cấp này)"},
             "board_size": {"type": "integer", "enum": COMP_SIZES, "description": "Số tướng của bảng 'bàn cờ đầy đủ', mặc định 8"},
-            "breakdown": {"type": "string", "enum": ["extra_traits", "server", "rank"],
-                "description": "Phân tích thêm: extra_traits (mặc định) = dư +1/+2 tướng tộc (ấn, tướng thừa) có tốt hơn không; server / rank = \
+            "breakdown": {"type": "string", "enum": ["extra_traits", "level", "server", "rank"],
+                "description": "Phân tích thêm: extra_traits (mặc định) = dư +1/+2 tướng tộc (ấn, tướng thừa) có tốt hơn không; level = \
+theo cấp người chơi cuối trận (so cấp 8 với 9); server / rank = \
 theo server hoặc bậc rank (popularity 1.0 = phổ biến như trung bình, 2.0 = gấp đôi; rank bỏ qua bộ lọc rank)"}}})
     }
     fn label(&self, args: &Value) -> String {

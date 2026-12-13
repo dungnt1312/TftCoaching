@@ -18,6 +18,7 @@ pub mod comp_pro_guides;
 pub mod comp_quick_filter;
 pub mod comp_search_suggest;
 pub mod comp_suggester;
+pub mod explorer_bookmarks_store;
 pub mod followed_players_store;
 pub mod gep_player_state;
 pub mod http_body_limit;

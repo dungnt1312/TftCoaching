@@ -1,6 +1,6 @@
-//! "Phân tích thêm" card: one of MetaTFT Explorer's "+1 Traits" / "Servers" / "Rank" tabs, picked
+//! "Phân tích thêm" card: the query split by +1 traits / player level / server / rank, picked
 //! with toggles (only the picked split is fetched). +1 rows: boards with spare units of a trait
-//! (emblem / extra unit) vs none. Server / rank rows: stats there plus "×popularity" = how much
+//! (emblem / extra unit) vs none. Level rows: share of boards ending at that level. Server / rank rows: stats there plus "×popularity" = how much
 //! more common the query is there than overall.
 
 use super::super::ExplorerScreen;
@@ -13,11 +13,12 @@ use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use tft_core::meta_snapshot::MetaSnapshot;
 use tft_core::metatft_explorer_result::ExplorerResult;
-use tft_core::metatft_explorer_splits::{SplitKind, SplitRow, rows_avg_place};
+use tft_core::metatft_explorer_splits::{SplitKind, SplitRow};
 
 fn split_title(kind: SplitKind) -> &'static str {
     match kind {
         SplitKind::ExtraTraits => "+1 Tộc hệ",
+        SplitKind::Level => "Cấp",
         SplitKind::Server => "Server",
         SplitKind::Rank => "Rank",
     }
@@ -43,13 +44,11 @@ impl ExplorerScreen {
         }));
         let hint = match result.split {
             SplitKind::ExtraTraits => "Dư tướng tộc (ấn, tướng thừa) so với vừa đủ mốc",
+            SplitKind::Level if self.query.level.is_some() => "%: số ván kết thúc ở cấp đó (bỏ qua điều kiện Cấp)",
+            SplitKind::Level => "%: số ván kết thúc ở cấp đó",
             _ => "×: phổ biến so với trung bình (×1 = như mọi nơi)",
         };
-        // Rank rows span every rank: colour them against their own average, not the filtered one.
-        let base = match result.split {
-            SplitKind::Rank => rows_avg_place(&result.splits).unwrap_or(result.stats.avg_place),
-            _ => result.stats.avg_place,
-        };
+        let base = result.split.reference_avg(&result.splits, result.stats.avg_place);
         let rows = result.splits.iter().map(|r| render_split_row(r, base, result.split, snapshot, cx).into_any_element()).collect();
         table_card(format!("Phân tích thêm: {}", split_title(result.split)), Some(toolbar), hint, "explorer-table-splits".into(), rows, cx)
     }
@@ -60,6 +59,7 @@ fn render_split_row(row: &SplitRow, base: f64, split: SplitKind, snapshot: &Meta
     let label = match (split, &row.key) {
         (SplitKind::ExtraTraits, Some(id)) => h_flex().gap(px(6.)).items_center().child(game_icon(snapshot, IconKind::Trait, id, 22., cx)).child(format!("+{} {}", row.extra, snapshot.trait_name(id))),
         (SplitKind::ExtraTraits, None) => h_flex().child("Không dư tướng tộc nào"),
+        (SplitKind::Level, key) => h_flex().child(format!("Cấp {}", key.as_deref().unwrap_or("?"))),
         (SplitKind::Server, key) => h_flex().child(server_label(key.as_deref().unwrap_or(""))),
         (SplitKind::Rank, key) => h_flex().child(rank_label(key.as_deref().unwrap_or(""))),
     };

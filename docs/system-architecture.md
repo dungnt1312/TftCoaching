@@ -79,7 +79,7 @@ chosen patch, ranks for patch + days — within live drift of MetaTFT's menus; b
 noise < 100k games dropped). Previous-set patches (MetaTFT lists e.g. 18.7 with `tft_set=TFTSet18`) are not offered.
 Icon stems: champion/item = lowercased id, trait/augment = lowercased lookup `icon` field.
 
-## Khám phá / Explorer (`metatft_explorer_{query,result,client}.rs`, `screens/explorer_screen.rs` + `screens/explorer/*`)
+## Khám phá / Explorer (`metatft_explorer_{query,result,client,splits}.rs`, `explorer_bookmarks_store.rs`, `screens/explorer_screen.rs` + `screens/explorer/*`)
 Found in MetaTFT's `Explorer-*.js` bundle (`https://www.metatft.com/assets/main-*.js` lazy chunk). All `GET`, no auth, work with
 our normal User-Agent; every response is `{"data":[{"<key>":id|null,"placement_count":[n1..n8]}…],"filter_adjustment":{"override_applied"},"resolved_patch"}`
 (`compact=true&formatnoarray=true`). Games/avg place/top 4/win are all derived from `placement_count`.
@@ -88,6 +88,10 @@ our normal User-Agent; every response is `{"data":[{"<key>":id|null,"placement_c
   unit `unit_unique=<unit>-1`; unit min star `unit_tier_numitems_unique=<unit>-1_<s>_.*,<unit>-1_<s+1>_.*,…`;
   item `item_unique=<item>-<n>`; item on unit `unit_item_unique=<unit>-1%26<item>-<n>` (n = min copies; repeating the param is NOT 2 copies — `ItemCond::count`, chip shows ×n); trait `trait=<trait>_<t>,…` (t = 1-based breakpoint index);
   level `level=<n>`. (`<x>-N` is "at least N copies".)
+  Unit item count (`UnitCond::items`): third part of `unit_tier_numitems_unique` = exactly 0-3 items (`<unit>-1_.*_0`; "2+" = `_2,…_3`), combined with the star level as every (star, count) pair; `exact_star` sends one tier.
+  Exclusion (`excluded` on `UnitCond` / `ItemCond` / `TraitCond`): ONE `!` in front of the value (`unit_unique=!<unit>-1`, `trait=!<t>_1,<t>_2`) negates the whole comma list
+  (checked live 2026-12-13: with + without = all games, and item counts 0-3 sum to the unit's games; a `!` before each list entry does NOT mean that). `!unit_item` = boards without that item on that unit, boards without the unit included.
+  The items / builds tables follow `ExplorerQuery::main_unit()` = first unit that is not excluded; excluding a unit drops the items pinned on it.
 - Endpoints: `total` (headline), `units_unique` / `items_unique` / `traits` (rows `<id>-1` / `<id>-1` / `<id>_<tier>`: stats of query + that extra condition),
   `unit_items_unique` (rows `<unit>-1&<item>-1`, used instead of `items_unique` when the query has a unit: items held by the first unit),
   `recent_matches` (100 recent boards: placement, level, traits, `unit_tier_numitems` = `<unit>_<star>_<nItems>`, `unit_buildNames`; also carries player Riot IDs, which we drop at parse time).
@@ -100,7 +104,8 @@ our normal User-Agent; every response is `{"data":[{"<key>":id|null,"placement_c
   everywhere; MetaTFT's own "Play Rate" uses another, unpublished normalisation). Ranks Iron → Challenger, unknown last.
   Server popularity is dropped when MetaTFT widened the rank filter (baseline is not widened). Rank rows are coloured against
   their own games-weighted average (`rows_avg_place`), not the rank-filtered headline; the AI result flags `all_ranks`.
-  `level` breakdown exists but is unused. `unit_tiers_unique` returns HTTP 500.
+  `level` (rows `"4"`…`"11"` = player level at the end, low to high, share %, no baseline) is requested without the query's own level condition,
+  so its rows also use their own average (`SplitKind::reference_avg`). `unit_tiers_unique` returns HTTP 500.
 - Client = 7-9 parallel requests (total, units, items, traits, recent, exact comps, the split [+ its baseline], [+ `unit_builds` with a unit]) through
   `get_cached_json` (1 h TTL, ETag); `total` failing = error, a failing table is listed in `ExplorerResult::missing`.
   `fetch_explorer(query, filter, ExplorerOptions { comp_size, split }, force)`; changing board size / split refetches, the rest comes from the disk cache.
@@ -108,11 +113,14 @@ our normal User-Agent; every response is `{"data":[{"<key>":id|null,"placement_c
 - "Đội hình hay gặp" = sample boards grouped into snapshot comps by unit overlap (>= 60% of the comp's units, min 4); it is a sample of 100 boards, not a full distribution.
 - UI: below the 3 breakdowns, "Bộ trang bị của <unit>" (`explorer/explorer_builds_comps_tables.rs`; click = pin the whole set on the unit, duplicates as a copy count via `add_item_set`) and
   "Đội hình đầy đủ (N tướng)" with 6-11 toggles (units + trait badges, no click), then "Phân tích thêm" (`explorer/explorer_splits_table.rs`)
-  with toggles +1 Tộc hệ / Server / Rank (right of the name: share % for +1 rows, ×popularity for server / rank). Shared `table_card` / `stat_cells` in `explorer_tables.rs`.
-- UI: query chips (click a unit chip = cycle min star), picker (accent-insensitive `text_search`), clickable breakdown rows, 350 ms debounce, work on the background executor, stale responses dropped by `request_id`.
-- Dev: `TFT_EXPLORER_SPLIT=extra_traits|server|rank`; `capture-offscreen.ps1 -WheelX 906` scrolls the page on its outer scrollbar
-  (the default x lands in an inner table, which swallows the wheel). `TFT_EXPLORER_QUERY=unit:DA_Jhin19:2,item:DA_InfinityEdge@DA_Jhin19,trait:DA_Virtuosos19:2,level:9`, `TFT_EXPLORER_PICKER=unit|item|trait|level` (off-screen captures).
-- Limits: level is one exact value (5-10); items cannot be pinned to a star level; the explorer is current-patch only (`patch=current`).
+  with toggles +1 Tộc hệ / Cấp / Server / Rank (right of the name: share % for +1 / level rows, ×popularity for server / rank). Shared `table_card` / `stat_cells` in `explorer_tables.rs`
+  (column "± Hạng" = row average − the table's reference average, computed from the loaded rows, no extra request).
+- Saved filters (`explorer_bookmarks_store.rs`, `explorer/explorer_bookmarks_panel.rs`): button "Bộ lọc đã lưu" = named bookmarks (max 50, same name overwrites, blank name = the conditions as text) and the last 10
+  filter sets that loaded (a set that only extends the newest one replaces it), in `%APPDATA%\TftCoaching\explorer-bookmarks.json`. Written with `write_file_atomic`; bad entries are dropped one by one, a non-JSON file is kept as `.json.bad`.
+- UI: query chips (click "Có" / "Không có" = flip, click a unit chip = cycle star), picker (options in `explorer_picker_options.rs`) (accent-insensitive `text_search`), clickable breakdown rows, 350 ms debounce, work on the background executor, stale responses dropped by `request_id`.
+- Dev: `TFT_EXPLORER_SPLIT=extra_traits|level|server|rank`; `capture-offscreen.ps1 -WheelX 906` scrolls the page on its outer scrollbar
+  (the default x lands in an inner table, which swallows the wheel). `TFT_EXPLORER_QUERY=unit:DA_Jhin19:2,item:DA_InfinityEdge@DA_Jhin19,trait:DA_Virtuosos19:2,level:9` (`unit:<id>:<minStar>:<minItems>`, leading `!` = excluded; preset queries are not recorded as recent), `TFT_EXPLORER_PICKER=unit|item|trait|level|bookmarks` (off-screen captures).
+- Limits: level cannot be excluded; no augment conditions or stats (project rule); level is one exact value (5-10); items cannot be pinned to a star level; the explorer is current-patch only (`patch=current`).
 
 ## Bảng xếp hạng (`metatft_leaderboard_client.rs`, `screens/leaderboard_screen.rs` + `screens/leaderboard/*`)
 - Core: `fetch_ladder(region, force)` → `Vec<LadderEntry>` (rank, riot_id, rating text, games, wins, place_sum; `avg_place()` / `win_pct()`); one request per region (limit 1000 = API max, Challenger → Diamond), `http_json_cache` TTL 15 min. `puuid` and per-filter stats of the response are ignored.
@@ -493,7 +501,7 @@ hình" loads the board + emblems into the builder. Dev: `TFT_SMEECH_PINS=Lucian,
   - `explore_combination` (`llm_chat_tool_explorer`): the Khám phá page for the model — champions (min star), items (optionally on a
     champion), traits (`min_units` → breakpoint tier and above), level, `board_size` → same `fetch_explorer`; an item holder becomes a champion condition, duplicate items / `count` = copies; returns `query_understood_as` (resolved names), overall stats,
     best champions / items / traits to add, item sets, exact boards (off-meta comps), meta comps of the sample (8 rows each) and
-    `breakdown` (`extra_traits` default / `server` / `rank` with popularity)
+    `breakdown` (`extra_traits` default / `level` / `server` / `rank`, the last two with popularity)
   - `lookup_game_entities` (champion / item / trait / augment by VN or EN name — augments: name,
     desc, rarity, MetaTFT curated tier label only, never win rates / placements)
   - `get_player_history` ("me" = `owner_riot_id` or last searched player; `Tên#TAG` + server, "NA"

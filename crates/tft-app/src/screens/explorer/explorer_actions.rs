@@ -8,13 +8,14 @@ use gpui_kit::*;
 use std::rc::Rc;
 use std::time::Duration;
 use tft_core::metatft_explorer_client::fetch_explorer;
-use tft_core::metatft_explorer_splits::SplitKind;
+use tft_core::metatft_explorer_query::{ExplorerQuery, UnitCond};
 use tft_core::metatft_explorer_result::comps_of_boards;
+use tft_core::metatft_explorer_splits::SplitKind;
 
 /// Clicks within this window collapse into one request.
 const DEBOUNCE: Duration = Duration::from_millis(350);
 
-/// A removable condition of the query.
+/// A condition of the query (one chip).
 #[derive(Clone, Copy)]
 pub enum Cond {
     Unit(usize),
@@ -72,7 +73,7 @@ impl ExplorerScreen {
             Cond::Unit(i) if i < q.units.len() => {
                 let removed = q.units.remove(i).id;
                 // An item pinned on a removed unit would silently turn into a different filter.
-                q.items.retain(|it| it.on_unit.as_deref() != Some(removed.as_str()));
+                q.drop_items_on(&removed);
             }
             Cond::Item(i) if i < q.items.len() => drop(q.items.remove(i)),
             Cond::Trait(i) if i < q.traits.len() => drop(q.traits.remove(i)),
@@ -82,22 +83,58 @@ impl ExplorerScreen {
         self.query_changed(cx);
     }
 
-    pub(crate) fn clear_query(&mut self, cx: &mut Context<Self>) {
-        self.query = Default::default();
+    /// "Có" ↔ "Không có" of one chip.
+    pub(crate) fn toggle_excluded(&mut self, cond: Cond, cx: &mut Context<Self>) {
+        let q = &mut self.query;
+        match cond {
+            Cond::Unit(i) => {
+                let Some(unit) = q.units.get(i).cloned() else { return };
+                q.put_unit(UnitCond { excluded: !unit.excluded, ..unit });
+            }
+            Cond::Item(i) => {
+                let Some(item) = q.items.get_mut(i) else { return };
+                item.excluded = !item.excluded;
+            }
+            Cond::Trait(i) => {
+                let Some(t) = q.traits.get_mut(i) else { return };
+                t.excluded = !t.excluded;
+            }
+            Cond::Level => return,
+        }
         self.query_changed(cx);
     }
 
-    /// Cycles a unit's minimum star 1★ → 2★ → 3★ → 1★ (click on the chip).
+    pub(crate) fn clear_query(&mut self, cx: &mut Context<Self>) {
+        self.load_query(ExplorerQuery::default(), cx);
+    }
+
+    /// Replaces the whole query (a saved / recent filter set, or "Xoá hết").
+    pub(crate) fn load_query(&mut self, query: ExplorerQuery, cx: &mut Context<Self>) {
+        self.query = query;
+        self.query_changed(cx);
+    }
+
+    /// Cycles a unit's star level 1★ → 2★ → 3★ → 1★ (click on the chip); the rest stays.
     pub(crate) fn cycle_unit_star(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(unit) = self.query.units.get(index).cloned() {
-            self.query.set_unit(&unit.id, unit.min_star % 3 + 1);
+        if let Some(unit) = self.query.units.get_mut(index) {
+            unit.min_star = unit.min_star % 3 + 1;
             self.query_changed(cx);
         }
     }
 
-    fn query_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn query_changed(&mut self, cx: &mut Context<Self>) {
         self.picker = None;
+        self.bookmarks_open = false;
         self.fetch(DEBOUNCE, cx);
+    }
+
+    /// Adds a loaded query to "Gần đây" (not for queries preset by the screenshot script).
+    fn record_recent(&mut self, query: &ExplorerQuery) {
+        if std::env::var_os("TFT_EXPLORER_QUERY").is_none() && self.bookmarks.record_recent(query) {
+            if let Err(err) = self.bookmarks.save() {
+                eprintln!("explorer recent filters: {err:#}");
+            }
+        }
     }
 
     /// Loads the current query for the current rank/day filter after `delay`.
@@ -114,6 +151,7 @@ impl ExplorerScreen {
             if !delay.is_zero() {
                 cx.background_executor().timer(delay).await;
             }
+            let fetched = query.clone();
             let result = cx.background_executor().spawn(async move { fetch_explorer(&query, filter, options, false) }).await;
             this.update(cx, |screen, cx| {
                 if screen.request_id != request_id {
@@ -124,6 +162,7 @@ impl ExplorerScreen {
                     Ok(result) => {
                         let comps = screen.snapshot.as_ref().map(|s| comps_of_boards(&result.boards, &s.comps)).unwrap_or_default();
                         screen.view = Some(Rc::new(ExplorerView { result, comps }));
+                        screen.record_recent(&fetched);
                     }
                     Err(err) => screen.error = Some(format!("{err:#}")),
                 }

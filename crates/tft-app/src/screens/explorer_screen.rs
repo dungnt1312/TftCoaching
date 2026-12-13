@@ -1,6 +1,6 @@
-//! "Khám phá" page: MetaTFT-Explorer-like stats for any combination of units (min star), items
-//! (optionally on a unit), traits (tier range) and player level, over the global rank / days
-//! filter. Headline numbers + the breakdown tables ("add one more thing") + the comps / boards the
+//! "Khám phá" page: MetaTFT-Explorer-like stats for any combination of units (star, item count),
+//! items (optionally on a unit), traits (tier range), each wanted or excluded, and player level,
+//! over the global rank / days filter. Filter sets can be saved and reloaded. Headline numbers + the breakdown tables ("add one more thing") + the comps / boards the
 //! combination appears in. Requests are debounced, run on the background executor and stale
 //! responses are dropped (`explorer/explorer_actions.rs`).
 
@@ -22,6 +22,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
 use std::time::Duration;
+use tft_core::explorer_bookmarks_store::ExplorerBookmarks;
 use tft_core::meta_snapshot::MetaSnapshot;
 use tft_core::meta_stats_filter::StatsFilter;
 use tft_core::metatft_explorer_client::ExplorerOptions;
@@ -48,7 +49,13 @@ pub struct ExplorerScreen {
     fetch_task: Option<Task<()>>,
     picker: Option<PickerState>,
     search: Entity<InputState>,
-    _subscription: Subscription,
+    /// Saved + recent filter sets (`explorer-bookmarks.json`) and their panel.
+    bookmarks: ExplorerBookmarks,
+    bookmarks_open: bool,
+    bookmark_name: Entity<InputState>,
+    /// Outcome of the last save / delete.
+    bookmark_notice: Option<SharedString>,
+    _subscriptions: [Subscription; 2],
 }
 
 impl ExplorerScreen {
@@ -69,6 +76,12 @@ impl ExplorerScreen {
             }
             _ => {}
         });
+        let bookmark_name = new_search_input("Tên bộ lọc (có thể bỏ trống)", window, cx);
+        let save_on_enter = cx.subscribe_in(&bookmark_name, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                this.save_bookmark(window, cx);
+            }
+        });
         Self {
             snapshot: None,
             filter: None,
@@ -82,7 +95,11 @@ impl ExplorerScreen {
             fetch_task: None,
             picker: None,
             search,
-            _subscription: subscription,
+            bookmarks: ExplorerBookmarks::load(),
+            bookmarks_open: false,
+            bookmark_name,
+            bookmark_notice: None,
+            _subscriptions: [subscription, save_on_enter],
         }
     }
 
@@ -90,7 +107,7 @@ impl ExplorerScreen {
         let first = self.snapshot.is_none();
         if first {
             self.query = query_from_env(&snapshot);
-            // Dev aid (screenshots): `TFT_EXPLORER_SPLIT=extra_traits|server|rank`.
+            // Dev aid (screenshots): `TFT_EXPLORER_SPLIT=extra_traits|level|server|rank`.
             if let Some(split) = std::env::var("TFT_EXPLORER_SPLIT").ok().and_then(|k| tft_core::metatft_explorer_splits::SplitKind::from_key(&k)) {
                 self.options.split = split;
             }
@@ -105,7 +122,8 @@ impl ExplorerScreen {
                 Ok("level") => Some(PickerKind::Level),
                 _ => None,
             }
-            .map(|kind| PickerState::new(kind, &snapshot, self.query.units.first().map(|u| u.id.as_str())));
+            .map(|kind| PickerState::new(kind, &snapshot, self.query.main_unit()));
+            self.bookmarks_open = std::env::var("TFT_EXPLORER_PICKER").as_deref() == Ok("bookmarks");
         }
         // Fetching is deferred to the first render after a filter change (see `render`).
         self.filter = Some(filter);
@@ -177,6 +195,7 @@ impl Render for ExplorerScreen {
             .child(self.render_header(&snapshot, cx))
             .child(self.render_query_bar(&snapshot, cx))
             .children(self.render_picker(&snapshot, cx))
+            .children(self.render_bookmarks_panel(&snapshot, cx))
             .child(v_flex().id("explorer-body").flex_1().min_h_0().overflow_y_scrollbar().pr(px(crate::ui::ui_layout::SCROLL_GUTTER)).pb(px(12.)).child(self.render_body(&snapshot, cx)))
             .into_any_element()
     }

@@ -58,6 +58,35 @@ fn split_kinds_and_rank_free_filter() {
 }
 
 #[test]
+fn levels_go_low_to_high_and_ignore_the_level_condition() {
+    use tft_core::metatft_explorer_query::ExplorerQuery;
+    // Trimmed real response (a Jhin query): levels come as text, "10" first.
+    let value: Value = serde_json::from_str(
+        r#"{"data":[{"level":"10","placement_count":[33128,18470,7973,3355,1541,822,497,238]},
+            {"level":"4","placement_count":[0,0,0,0,0,0,0,3]},
+            {"level":"8","placement_count":[2772,4547,13197,25569,37136,44084,47412,46133]},
+            {"level":"9","placement_count":[50231,56834,57201,48729,36872,25690,16088,7955]}]}"#,
+    )
+    .unwrap();
+    let rows = parse_group_split(&value, None, SplitKind::Level);
+    assert_eq!(rows.iter().map(|r| r.key.as_deref().unwrap()).collect::<Vec<_>>(), ["8", "9", "10"], "3 games = noise");
+    assert!(rows[0].stats.avg_place > rows[2].stats.avg_place);
+    assert!(rows.iter().all(|r| r.popularity.is_none() && r.share > 0.));
+    assert!(!SplitKind::Level.has_baseline());
+    assert_eq!(SplitKind::from_key("level"), Some(SplitKind::Level));
+
+    let mut q = ExplorerQuery::default();
+    q.set_unit("DA_Jhin19", 1);
+    let without_level = q.clone();
+    q.level = Some(9);
+    assert_eq!(*SplitKind::Level.query(&q), without_level);
+    assert_eq!(*SplitKind::Server.query(&q), q);
+    // Compared with the average over every level, not the level 9 headline.
+    assert_eq!(SplitKind::Level.reference_avg(&rows, 3.), rows_avg_place(&rows).unwrap());
+    assert_eq!(SplitKind::ExtraTraits.reference_avg(&rows, 3.), 3.);
+}
+
+#[test]
 fn split_reference_average_is_games_weighted() {
     let f = fixture();
     let rows = parse_group_split(&f["rk"], Some(&f["rk0"]), SplitKind::Rank);

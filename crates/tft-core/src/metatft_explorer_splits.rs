@@ -4,12 +4,15 @@
 //! - `server?<filter><conditions>`: rows `{"server":"VN2",…}`.
 //! - `rank?<filter without rank><conditions>`: rows `{"rank":"GOLD"|null,…}` (every rank, the rank
 //!   filter would hide the split).
+//! - `level?<filter><conditions without level>`: rows `{"level":"9",…}` = player level at the end.
 //! Server / rank rows are compared with the same endpoint without conditions (one cached GET shared by
 //! every query): `popularity` = the query's share of that server's / rank's boards ÷ its overall
 //! share (1.0 = as common there as everywhere, 2.0 = twice as common).
 
+use crate::metatft_explorer_query::ExplorerQuery;
 use crate::metatft_explorer_result::ExplorerStats;
 use serde_json::Value;
+use std::borrow::Cow;
 
 /// Which split the page / tool loads.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -18,22 +21,41 @@ pub enum SplitKind {
     ExtraTraits,
     Server,
     Rank,
+    Level,
 }
 
 impl SplitKind {
-    pub const ALL: [SplitKind; 3] = [SplitKind::ExtraTraits, SplitKind::Server, SplitKind::Rank];
+    pub const ALL: [SplitKind; 4] = [SplitKind::ExtraTraits, SplitKind::Level, SplitKind::Server, SplitKind::Rank];
 
     pub fn endpoint(self) -> &'static str {
         match self {
             SplitKind::ExtraTraits => "extra_traits",
             SplitKind::Server => "server",
             SplitKind::Rank => "rank",
+            SplitKind::Level => "level",
         }
     }
 
     /// Server / rank rows need the no-condition baseline for `popularity`.
     pub fn has_baseline(self) -> bool {
-        self != SplitKind::ExtraTraits
+        matches!(self, SplitKind::Server | SplitKind::Rank)
+    }
+
+    /// The level split ignores the query's level condition (it would leave a single row).
+    pub fn query<'a>(self, query: &'a ExplorerQuery) -> Cow<'a, ExplorerQuery> {
+        match self {
+            SplitKind::Level if query.level.is_some() => Cow::Owned(ExplorerQuery { level: None, ..query.clone() }),
+            _ => Cow::Borrowed(query),
+        }
+    }
+
+    /// Average the rows are compared with: the query's own, or the rows' games-weighted one when
+    /// the split drops a filter the query has (rank: every rank, level: every level).
+    pub fn reference_avg(self, rows: &[SplitRow], query_avg: f64) -> f64 {
+        match self {
+            SplitKind::Rank | SplitKind::Level => rows_avg_place(rows).unwrap_or(query_avg),
+            _ => query_avg,
+        }
     }
 
     /// The rank split ignores the rank filter (it is the thing being split).
@@ -51,7 +73,7 @@ pub const RANK_ORDER: [&str; 10] = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINU
 const MIN_ROW_GAMES: u64 = 20;
 const MIN_EXTRA_SHARE: f64 = 0.001;
 
-/// One line of a split. `key`: server id, rank name ("UNKNOWN" for null) or `<trait>` (`None` =
+/// One line of a split. `key`: server id, rank name ("UNKNOWN" for null), level or `<trait>` (`None` =
 /// no spare trait unit) with `extra` spare units.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SplitRow {
@@ -98,8 +120,8 @@ pub fn parse_extra_traits(value: &Value, total_games: u64) -> Vec<SplitRow> {
     out
 }
 
-/// `server` / `rank` response (+ the same endpoint without conditions) → rows with popularity.
-/// Servers: most played first; ranks: Iron → Challenger, unknown last.
+/// `server` / `rank` / `level` response (+ the same endpoint without conditions) → rows with
+/// popularity. Servers: most played first; ranks: Iron → Challenger, unknown last; levels: low to high.
 pub fn parse_group_split(value: &Value, baseline: Option<&Value>, kind: SplitKind) -> Vec<SplitRow> {
     let key = kind.endpoint();
     let named = |k: Option<&str>| k.map(str::to_string).unwrap_or_else(|| "UNKNOWN".into());
@@ -121,6 +143,7 @@ pub fn parse_group_split(value: &Value, baseline: Option<&Value>, kind: SplitKin
         .collect();
     match kind {
         SplitKind::Rank => out.sort_by_key(|r| RANK_ORDER.iter().position(|x| Some(*x) == r.key.as_deref()).unwrap_or(RANK_ORDER.len())),
+        SplitKind::Level => out.sort_by_key(|r| r.key.as_deref().and_then(|k| k.parse::<u8>().ok()).unwrap_or(u8::MAX)),
         _ => out.sort_by_key(|r| std::cmp::Reverse(r.stats.games)),
     }
     out

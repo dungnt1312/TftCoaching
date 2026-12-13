@@ -3,7 +3,7 @@
 //! aware): `total` (required), `units_unique`, `items_unique` / `unit_items_unique`, `traits`
 //! (breakdown tables), `recent_matches` (sample boards), `exact_units_traits2` (exact comps) and,
 //! with a unit in the query, `unit_builds/<unit>` (its item sets), plus the one split picked in
-//! `ExplorerOptions` (`extra_traits`, or `server` / `rank` + their no-condition baseline). A failing
+//! `ExplorerOptions` (`extra_traits`, `level`, or `server` / `rank` + their no-condition baseline). A failing
 //! secondary table is reported in `missing`.
 //! Blocking: call off the UI thread.
 
@@ -51,7 +51,7 @@ pub fn fetch_explorer(query: &ExplorerQuery, filter: StatsFilter, opts: Explorer
     let get = |url: String| get_cached_json::<Value>(&client, &url, TTL_EXPLORER, force);
     // With a unit in the query the items table lists what that unit holds (`unit_items_unique`)
     // and the builds table its full item sets.
-    let items_unit = query.units.first().map(|u| u.id.clone());
+    let items_unit = query.main_unit().map(str::to_string);
     let items_endpoint = if items_unit.is_some() { "unit_items_unique" } else { "items_unique" };
     let url = |endpoint: &str| explorer_url(endpoint, &filter, query);
     let mut urls = vec![
@@ -66,7 +66,7 @@ pub fn fetch_explorer(query: &ExplorerQuery, filter: StatsFilter, opts: Explorer
         true => explorer_url_all_ranks(opts.split.endpoint(), &filter, q),
         false => explorer_url(opts.split.endpoint(), &filter, q),
     };
-    urls.push(split_url(query));
+    urls.push(split_url(&opts.split.query(query)));
     if opts.split.has_baseline() {
         urls.push(split_url(&ExplorerQuery::default()));
     }
@@ -121,7 +121,7 @@ pub fn fetch_explorer(query: &ExplorerQuery, filter: StatsFilter, opts: Explorer
         result.builds = ok_or_missing("bộ trang bị", builds, m).map(|v| parse_unit_builds(&v, unit, stats.games)).unwrap_or_default();
     }
     result.items_on = items_unit;
-    // The query's own conditions are always 100%: not interesting as "add more" suggestions.
+    // The query's own conditions are always 100% (0% when excluded): not "add more" suggestions.
     result.units.retain(|r| !query.has_unit(&r.id));
     let on = result.items_on.clone();
     result.items.retain(|r| !query.items.iter().any(|c| c.item == r.id && (on.is_none() || c.on_unit == on)));
