@@ -62,7 +62,8 @@ cache when its shape changes. Only the Overwolf TFT game id (28164) is a constan
 | `…/tft-stat-api/trait_detail?<filter>&trait=<id>[_<breakpoint index>]` | the endpoint MetaTFT's own trait page calls (singular; `trait_details` is a 404): places of the boards with the trait (or one breakpoint) and per fielded unit. No per-day rows, so no trend. Trait detail view, lazy, 1 h TTL; its items come from the explorer's `items_unique` with `&trait=` |
 | `api.metatft.com/public/profile/lookup_by_riotid/<REGION>/<name>/<tag>` | player page |
 | `…/tft-explorer-api/{total,units_unique,items_unique,unit_items_unique,traits,recent_matches}?<filter>&compact=true&formatnoarray=true&<conditions>` | Khám phá page: placement counts of any unit/item/trait/level combination + breakdowns + 100 sample boards; 1 h TTL per URL (see below) |
-| `api.metatft.com/tft-leaderboard/v2/<region>?offset=0&limit=1000` | region ladder (top 1000: rating text, games, wins, place sum; no top-4), cached 15 min |
+| `api.metatft.com/tft-leaderboard/v2/<region>?offset=0&limit=1000` | region ladder (top 1000: rating text, games, wins, place sum; no top-4), cached 15 min; `<region>` = `pro` = known pro players of every server (~100, + `pro_name`) |
+| `api.metatft.com/public/promotion_thresholds/latest` | LP cut-offs and player counts of Challenger / Grandmaster, all servers in one answer, cached 15 min |
 | `matches*.metatft.com/<MATCH_ID>.json` (profile `match_data_url`) | one match's lobby (on click) |
 | `cdn.metatft.com/…/file/metatft/{champions,items,traits,augments}/<stem>.png` | icons (64px) |
 
@@ -116,7 +117,9 @@ our normal User-Agent; every response is `{"data":[{"<key>":id|null,"placement_c
 ## Bảng xếp hạng (`metatft_leaderboard_client.rs`, `screens/leaderboard_screen.rs` + `screens/leaderboard/*`)
 - Core: `fetch_ladder(region, force)` → `Vec<LadderEntry>` (rank, riot_id, rating text, games, wins, place_sum; `avg_place()` / `win_pct()`); one request per region (limit 1000 = API max, Challenger → Diamond), `http_json_cache` TTL 15 min. `puuid` and per-filter stats of the response are ignored.
 - UI: region chips (same 13 servers as "Lịch sử đấu", VN2 default), accent-insensitive name search (`text_search`), virtualized `uniform_list`; rank emblems from `rank_emblem_cache` (small, background download per tier, coloured initial until then). Loads lazily on first render and on region switch.
-- Row click: saves the last search (`save_last_search`) and opens "Lịch sử đấu"; `PlayerScreen` reads the last search only at start-up, so a `NavTarget::Player { region, riot_id }` routed to `PlayerScreen::open_player` is still needed for it to look the player up.
+- Cut-offs (`fetch_cutoffs`, `leaderboard_cutoffs_bar.rs`): "Điểm cần để lên bậc" above the table; loads beside the ladder, a failure only hides it.
+- "Tuyển thủ" chip = `fetch_ladder(PRO_LADDER)`: same table with stage name and server; no cut-offs. Nothing is stored beyond the HTTP cache.
+- Row click: `NavTarget::Player { region, riot_id }` opens "Lịch sử đấu" on the player's own server (pros on a server that page lacks are not clickable).
 
 ## Pages (`crates/tft-app/src/screens`)
 

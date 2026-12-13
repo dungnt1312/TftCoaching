@@ -4,6 +4,7 @@
 use super::leaderboard_rank_style::{avg_place_color, localize_rank, small_emblem, tier_color};
 use crate::design_tokens::{radius, text_size, tokens};
 use gpui_kit::component::h_flex;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use tft_core::metatft_leaderboard_client::LadderEntry;
 
@@ -35,7 +36,7 @@ pub(super) fn header_row(cx: &App) -> Div {
         .child(stat("Hạng TB"))
 }
 
-/// One row; the caller adds `.id()` / click handling by wrapping (`Stateful`).
+/// One row; the caller adds the click handling. Pro ladder rows also show stage name and server.
 pub(super) fn ladder_row(entry: &LadderEntry, id: usize, cx: &App) -> Stateful<Div> {
     let tk = tokens(cx);
     let stat = |text: String| div().w(px(COL_STAT)).flex_none().text_right().child(text);
@@ -53,7 +54,6 @@ pub(super) fn ladder_row(entry: &LadderEntry, id: usize, cx: &App) -> Stateful<D
         .rounded(px(radius::MD))
         .text_size(px(text_size::body()))
         .text_color(tk.text)
-        .cursor_pointer()
         .hover(move |s| s.bg(tk.hover))
         .child(div().w(px(COL_RANK)).flex_none().text_color(tk.text_secondary).child(format!("#{}", entry.rank)))
         .child(
@@ -65,13 +65,17 @@ pub(super) fn ladder_row(entry: &LadderEntry, id: usize, cx: &App) -> Stateful<D
                 .text_color(tier_color(&entry.rating_text))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(small_emblem(&entry.rating_text, EMBLEM_PX))
-                .child(div().min_w_0().truncate().child(localize_rank(&entry.rating_text))),
+                .child(div().min_w_0().truncate().child(if entry.rating_text.is_empty() { "Chưa xếp hạng".to_string() } else { localize_rank(&entry.rating_text) })),
         )
         .child(
             h_flex()
                 .flex_1()
                 .min_w_0()
                 .gap(px(2.))
+                .when(!entry.pro_name.is_empty(), |d| {
+                    let label = format!("{} · {}", entry.pro_name, entry.region);
+                    d.child(div().flex_none().mr(px(8.)).font_weight(FontWeight::SEMIBOLD).text_color(tk.accent_text).child(label))
+                })
                 .child(div().truncate().font_weight(FontWeight::MEDIUM).child(name.to_string()))
                 .child(div().flex_none().text_color(tk.text_tertiary).child(if tag.is_empty() { String::new() } else { format!("#{tag}") })),
         )

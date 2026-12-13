@@ -1,7 +1,11 @@
 //! "Bảng xếp hạng" page: the top-1000 ranked ladder of one server (MetaTFT leaderboard) with
-//! region chips, an accent-insensitive name search and a virtualized table. Clicking a row opens
-//! that player on "Người chơi". Data: `tft_core::metatft_leaderboard_client` (disk-cached 15 min).
+//! region chips, the server's Challenger / Grandmaster LP cut-offs, an accent-insensitive name search
+//! and a virtualized table; the "Tuyển thủ" chip lists known pro players of every server instead.
+//! Clicking a row opens that player on "Người chơi".
+//! Data: `tft_core::metatft_leaderboard_client` (disk-cached 15 min).
 
+#[path = "leaderboard/leaderboard_cutoffs_bar.rs"]
+mod leaderboard_cutoffs_bar;
 #[path = "leaderboard/leaderboard_row_view.rs"]
 mod leaderboard_row_view;
 #[path = "leaderboard/leaderboard_rank_style.rs"]
@@ -21,7 +25,7 @@ use leaderboard_row_view::{header_row, ladder_row};
 use std::ops::Range;
 use std::rc::Rc;
 use tft_core::meta_snapshot::MetaSnapshot;
-use tft_core::metatft_leaderboard_client::{LadderEntry, fetch_ladder};
+use tft_core::metatft_leaderboard_client::{LadderEntry, PRO_LADDER, RankCutoffs, fetch_cutoffs, fetch_ladder};
 use tft_core::rank_emblem_cache::{EmblemSize, download_emblems, emblem_file, tier_from_rank_text};
 use tft_core::text_search::{SearchKey, normalize};
 
@@ -37,7 +41,10 @@ enum LadderState {
 
 pub struct LeaderboardScreen {
     state: LadderState,
+    /// One of `REGIONS`, or `PRO_LADDER`.
     region: &'static str,
+    /// LP cut-offs of `region` (`None` while loading, when unavailable and on the pro ladder).
+    cutoffs: Option<RankCutoffs>,
     search: Entity<InputState>,
     /// Normalized query (empty = everyone).
     query: String,
@@ -64,6 +71,7 @@ impl LeaderboardScreen {
         Self {
             state: LadderState::Idle,
             region: REGIONS[0],
+            cutoffs: None,
             search,
             query: String::new(),
             keys: Vec::new(),
@@ -91,6 +99,7 @@ impl LeaderboardScreen {
         let request_id = self.request_id;
         let region = self.region;
         self.state = LadderState::Loading;
+        self.load_cutoffs(force, cx);
         cx.notify();
         let task = cx.background_spawn(async move { fetch_ladder(region, force) });
         cx.spawn(async move |this, cx| {
@@ -101,7 +110,7 @@ impl LeaderboardScreen {
                 }
                 screen.state = match result {
                     Ok(entries) => {
-                        screen.keys = entries.iter().map(|e| SearchKey::new([e.riot_id.as_str()])).collect();
+                        screen.keys = entries.iter().map(|e| SearchKey::new([e.riot_id.as_str(), e.pro_name.as_str()])).collect();
                         screen.fetch_emblems(&entries, cx);
                         LadderState::Ready(Rc::new(entries))
                     }
@@ -112,6 +121,30 @@ impl LeaderboardScreen {
                 };
                 screen.refilter();
                 cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Loads the LP cut-offs of the selected server beside the ladder. A failure only hides the bar.
+    fn load_cutoffs(&mut self, force: bool, cx: &mut Context<Self>) {
+        self.cutoffs = None;
+        let (request_id, region) = (self.request_id, self.region);
+        if region == PRO_LADDER {
+            return;
+        }
+        let task = cx.background_spawn(async move { fetch_cutoffs(region, force) });
+        cx.spawn(async move |this, cx| {
+            let cutoffs = task.await.unwrap_or_else(|err| {
+                eprintln!("rank cut-offs {region}: {err:#}");
+                None
+            });
+            this.update(cx, |screen, cx| {
+                if screen.request_id == request_id {
+                    screen.cutoffs = cutoffs;
+                    cx.notify();
+                }
             })
             .ok();
         })
@@ -143,18 +176,16 @@ impl LeaderboardScreen {
         }
     }
 
-    /// Row click → "Người chơi" page. `PlayerScreen` only reads the last search at start-up and has
-    /// no navigation target for "player by Riot ID", so for now this remembers the search and opens
-    /// the page; see the NavTarget request in the hand-off notes.
-    fn open_player(&mut self, entry: &LadderEntry, cx: &mut Context<Self>) {
-        navigate(NavTarget::Player { region: self.region.to_string(), riot_id: entry.riot_id.clone() }, cx);
+    /// Server to look the row's player up on; `None` for a pro on a server the player page lacks.
+    fn lookup_region(&self, entry: &LadderEntry) -> Option<&'static str> {
+        if self.region == PRO_LADDER { REGIONS.into_iter().find(|r| *r == entry.region) } else { Some(self.region) }
     }
 
     fn render_top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let chips = REGIONS.iter().map(|&region| {
+        let chips = REGIONS.into_iter().chain([PRO_LADDER]).map(|region| {
             let variant = if region == self.region { ButtonVariant::Selected } else { ButtonVariant::Secondary };
             ui_button(SharedString::from(format!("ladder-region-{region}")), variant, ButtonSize::Sm, false, false, cx)
-                .child(region)
+                .child(if region == PRO_LADDER { "Tuyển thủ" } else { region })
                 .on_click(cx.listener(move |this, _, _, cx| this.select_region(region, cx)))
         });
         let loading = matches!(self.state, LadderState::Loading);
@@ -183,9 +214,16 @@ impl LeaderboardScreen {
                 range
                     .filter_map(|pos| {
                         let index = *this.visible.get(pos)?;
-                        let entry = entries.get(index)?.clone();
-                        let row = ladder_row(&entry, index, cx);
-                        Some(row.on_click(cx.listener(move |this, _, _, cx| this.open_player(&entry, cx))))
+                        let entry = entries.get(index)?;
+                        let row = ladder_row(entry, index, cx);
+                        // Row click → "Người chơi" page, looked up on the player's own server.
+                        Some(match this.lookup_region(entry) {
+                            Some(region) => {
+                                let target = NavTarget::Player { region: region.to_string(), riot_id: entry.riot_id.clone() };
+                                row.cursor_pointer().on_click(move |_, _, cx| navigate(target.clone(), cx))
+                            }
+                            None => row,
+                        })
                     })
                     .collect::<Vec<_>>()
             }),
@@ -222,6 +260,7 @@ impl Render for LeaderboardScreen {
             .gap(px(10.))
             .child(crate::ui::ui_layout::page_header("Bảng xếp hạng", Some(count.into()), cx))
             .child(self.render_top_bar(cx))
+            .children(self.cutoffs.as_ref().map(|c| leaderboard_cutoffs_bar::cutoffs_bar(self.region, c, cx)))
             .child(body)
     }
 }

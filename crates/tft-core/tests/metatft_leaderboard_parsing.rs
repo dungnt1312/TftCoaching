@@ -1,4 +1,27 @@
-use tft_core::metatft_leaderboard_client::parse_ladder;
+use tft_core::metatft_leaderboard_client::{RankCutoff, RawCutoffs, cutoffs_of, parse_ladder};
+
+#[test]
+fn pro_rows_carry_name_and_server_and_may_be_unranked() {
+    let json = r#"{"data":[
+      {"riot_id":"test one#T1","summoner_region":"kr","pro_name":"Pro One","rating":"CHALLENGER I 900 LP","rank":1,"stats":{"num_played":10,"place_sum":40,"wins":2}},
+      {"riot_id":"test two#T2","summoner_region":"la2","pro_name":"Pro Two","rating":null,"rank":2,"stats":null}]}"#;
+    let rows = parse_ladder(json).unwrap();
+    assert_eq!((rows[0].pro_name.as_str(), rows[0].region.as_str()), ("Pro One", "KR"));
+    assert_eq!((rows[1].rating_text.as_str(), rows[1].games), ("", 0));
+}
+
+#[test]
+fn cutoffs_are_read_per_server_and_need_both_thresholds() {
+    let rows: Vec<RawCutoffs> = serde_json::from_str(
+        r#"[{"region":"vn2","challenger_threshold":700,"grandmaster_threshold":350,"challenger_size":34,"grandmaster_size":115,"master_size":680,"timestamp":"2026-01-01T00:00:00Z"},
+            {"region":"kr","challenger_threshold":null,"grandmaster_threshold":200}]"#,
+    )
+    .unwrap();
+    let c = cutoffs_of(&rows, "VN2").unwrap();
+    assert_eq!((c.challenger, c.grandmaster), (RankCutoff { lp: 700, players: 34 }, RankCutoff { lp: 350, players: 115 }));
+    assert_eq!(cutoffs_of(&rows, "KR"), None);
+    assert_eq!(cutoffs_of(&rows, "EUW1"), None);
+}
 
 fn fixture() -> String {
     std::fs::read_to_string(format!("{}/tests/fixtures/metatft_leaderboard_vn2_sample.json", env!("CARGO_MANIFEST_DIR"))).unwrap()
