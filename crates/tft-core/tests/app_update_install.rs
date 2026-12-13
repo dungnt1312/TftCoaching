@@ -410,9 +410,11 @@ fn self_check_runs_extensionless_file_and_judges_exit_code_and_timeout() {
     let err = run_self_check_with(&new, &["/c", "ping", "-n", "30", "127.0.0.1", ">nul"], Duration::from_millis(500)).unwrap_err();
     assert!(format!("{err:#}").contains("không phản hồi"), "{err:#}");
     assert!(started.elapsed() < Duration::from_secs(8));
-    // Not an executable at all.
-    std::fs::write(&new, b"not an exe").unwrap();
-    assert!(run_self_check_with(&new, &[], Duration::from_secs(5)).is_err());
+    // Not an executable at all. A separate file: Windows may keep the image of the process
+    // killed above locked for a moment, so overwriting `new` here fails now and then.
+    let broken = dir.join("broken.exe.new");
+    std::fs::write(&broken, b"not an exe").unwrap();
+    assert!(run_self_check_with(&broken, &[], Duration::from_secs(5)).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
