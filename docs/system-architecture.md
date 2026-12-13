@@ -59,6 +59,7 @@ cache when its shape changes. Only the Overwolf TFT game id (28164) is a constan
 | `data.metatft.com/lookups/<Set>_latest_vi_vn.json` (fallback en_us) | names, recipes, breakpoints, icons |
 | `…/tft-stat-api/unit_detail_overall?<filter>&unit=<id>` and `…/unit_detail_items?<filter>&unit=<id>[&tier=1,2][&num_items=3][&artifact_count=0]` | the endpoints MetaTFT's own unit page calls (found in its `Units-*.js` chunk): star × item-count placements, per-day/patch placements (change vs previous patch), hex-cell counts, single items + 3-item builds. Champion detail view, lazy, 1 h TTL |
 | `…/tft-stat-api/item_detail?<filter>&itemName=<id>` and `…/item_stage_detail?<filter>&item=<id>` | the endpoints MetaTFT's own item page calls: item placements per day/patch, placements per holder with and without the item, rounds held / won per stage and per holder. Item detail view, lazy, sequential, 1 h TTL |
+| `…/tft-stat-api/trait_detail?<filter>&trait=<id>[_<breakpoint index>]` | the endpoint MetaTFT's own trait page calls (singular; `trait_details` is a 404): places of the boards with the trait (or one breakpoint) and per fielded unit. No per-day rows, so no trend. Trait detail view, lazy, 1 h TTL; its items come from the explorer's `items_unique` with `&trait=` |
 | `api.metatft.com/public/profile/lookup_by_riotid/<REGION>/<name>/<tag>` | player page |
 | `…/tft-explorer-api/{total,units_unique,items_unique,unit_items_unique,traits,recent_matches}?<filter>&compact=true&formatnoarray=true&<conditions>` | Khám phá page: placement counts of any unit/item/trait/level combination + breakdowns + 100 sample boards; 1 h TTL per URL (see below) |
 | `api.metatft.com/tft-leaderboard/v2/<region>?offset=0&limit=1000` | region ladder (top 1000: rating text, games, wins, place sum; no top-4), cached 15 min |
@@ -297,11 +298,22 @@ the item among their most built ones).
   "Hay cầm" from 760 px, play rate + games from 910 px (the AI panel can halve the page).
 - Dev aid: `TFT_ITEMS_SELECT=<item id>` highlights an item on the Trang bị page; `TFT_OPEN_ENTITY=item:<id>` opens its modal.
 
+## Trait detail view (`trait_detail_view/`, `trait_detail_{raw,stats,client}.rs`)
+
+`TraitDetailView` (entity) in the trait modal; a row click or Enter on the "Tộc / Hệ" page opens it
+(↑↓ in the search box still only move the side panel). Cards: the hover card's text, "Theo mốc" (snapshot stats per
+breakpoint + "Mọi mốc"; a row picks the breakpoint), "Tướng tốt nhất" and "Trang bị tốt nhất" (10 rows + "Xem thêm");
+the modal adds "Đội hình dùng …" below.
+- `fetch_trait_detail`: 2 sequential GETs (1 h); the items request may fail alone (the card says so).
+- Change = avg place with the unit / item − avg of all the trait's boards; ranking = −change × (games / biggest)^0.15;
+  rows under max(30, 0.5 % of the boards) and components are dropped. Unit counts include duplicate copies (share capped at 100 %).
+- Dev aid: `TFT_OPEN_ENTITY=trait:<id>`.
+
 ## Entity detail modal
 
 - `NavTarget::Unit/Item/Trait/Augment` (any link, palette, chat, hover hint) opens a detail card in the
-  same modal as the comp playbook (`comp_playbook_modal/entity_modal_view.rs`): champions show the
-  shared champion detail view (above); items/traits/augments the hover card's content full size + "Đội hình dùng …" (meta comps using it, best avg first; a row opens that comp's
+  same modal as the comp playbook (`comp_playbook_modal/entity_modal_view.rs`): champions, items and traits show their
+  detail view (above); augments the hover card's content full size. Traits and augments also list "Đội hình dùng …" (meta comps using it, best avg first; a row opens that comp's
   playbook). "← Quay lại" / Alt+← / mouse Back walk the modal's view stack before closing; Esc closes.
 - Buttons: "Lọc đội hình theo mục này" (`NavTarget::CompsFiltered`) and "Xem trên trang …"
   (`NavTarget::OnPage(Box<target>)` = the old page navigation). List rows inside the pages still

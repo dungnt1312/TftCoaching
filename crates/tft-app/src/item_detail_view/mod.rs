@@ -11,6 +11,9 @@ mod header_card;
 mod holder_cards;
 mod stage_cards;
 
+/// Shared with the trait detail view.
+pub(crate) use holder_cards::captions;
+
 use crate::design_tokens::{text_size, tokens};
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
 use gpui_kit::component::{h_flex, v_flex};

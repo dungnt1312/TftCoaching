@@ -39,6 +39,7 @@ mod pinned_comps_window;
 mod settings_view;
 mod stats_filter_bar;
 mod item_detail_view;
+mod trait_detail_view;
 mod unit_detail_view;
 mod ui_prefs;
 mod window_behavior;

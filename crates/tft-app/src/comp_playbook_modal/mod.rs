@@ -53,6 +53,8 @@ pub struct CompPlaybookModal {
     unit_views: HashMap<String, Entity<crate::unit_detail_view::UnitDetailView>>,
     /// Shared item detail views (the very one the "Trang bị" page expands), kept like `unit_views`.
     item_views: HashMap<String, Entity<crate::item_detail_view::ItemDetailView>>,
+    /// Trait detail views, kept like `unit_views`.
+    trait_views: HashMap<String, Entity<crate::trait_detail_view::TraitDetailView>>,
     /// Views to return to with "← Quay lại" (most recent last).
     back: Vec<ModalView>,
     details: HashMap<String, Rc<CompDetails>>,
@@ -76,6 +78,7 @@ impl CompPlaybookModal {
             entity: None,
             unit_views: HashMap::new(),
             item_views: HashMap::new(),
+            trait_views: HashMap::new(),
             back: Vec::new(),
             details: HashMap::new(),
             detail_state: HashMap::new(),
@@ -170,6 +173,7 @@ impl CompPlaybookModal {
         // Nothing is on screen: drop the champion views (they are rebuilt from the 1 h disk cache).
         self.unit_views.clear();
         self.item_views.clear();
+        self.trait_views.clear();
         self.comp_view = None;
         cx.notify();
         self.prev_focus.take()
@@ -195,13 +199,18 @@ impl CompPlaybookModal {
             Some((k, id)) if *k == kind => Some(id.clone()),
             _ => None,
         };
-        let (shown_unit, shown_item) = (shown(crate::game_icons::IconKind::Champion), shown(crate::game_icons::IconKind::Item));
+        use crate::game_icons::IconKind;
+        let (shown_unit, shown_item, shown_trait) = (shown(IconKind::Champion), shown(IconKind::Item), shown(IconKind::Trait));
         self.unit_views.retain(|id, _| shown_unit.as_ref() == Some(id));
         for view in self.unit_views.values() {
             view.update(cx, |view, cx| view.set_snapshot(snapshot.clone(), cx));
         }
         self.item_views.retain(|id, _| shown_item.as_ref() == Some(id));
         for view in self.item_views.values() {
+            view.update(cx, |view, cx| view.set_snapshot(snapshot.clone(), cx));
+        }
+        self.trait_views.retain(|id, _| shown_trait.as_ref() == Some(id));
+        for view in self.trait_views.values() {
             view.update(cx, |view, cx| view.set_snapshot(snapshot.clone(), cx));
         }
         if let Some((view, _)) = &self.comp_view {
@@ -216,10 +225,10 @@ impl CompPlaybookModal {
         gone
     }
 
-    /// Keeps a champion / item view only for the shown entity and those on the back stack, and
+    /// Keeps a champion / item / trait view only for the shown entity and those on the back stack, and
     /// creates the shown one when missing (a view fetches when created, so hidden ones never do).
     fn sync_detail_views(&mut self, cx: &mut Context<Self>) {
-        use crate::game_icons::IconKind::{Champion, Item};
+        use crate::game_icons::IconKind::{Champion, Item, Trait};
         let keep = |kind| {
             let mut ids: Vec<String> = self.back.iter().filter_map(|v| match v {
                 ModalView::Entity(k, id) if *k == kind => Some(id.clone()),
@@ -232,15 +241,19 @@ impl CompPlaybookModal {
             }
             ids
         };
-        let (keep_units, keep_items) = (keep(Champion), keep(Item));
+        let (keep_units, keep_items, keep_traits) = (keep(Champion), keep(Item), keep(Trait));
         self.unit_views.retain(|id, _| keep_units.contains(id));
         self.item_views.retain(|id, _| keep_items.contains(id));
+        self.trait_views.retain(|id, _| keep_traits.contains(id));
         match (self.entity.clone(), self.snapshot.clone()) {
             (Some((Champion, id)), Some(snapshot)) => {
                 self.unit_views.entry(id.clone()).or_insert_with(|| cx.new(|cx| crate::unit_detail_view::UnitDetailView::new(&id, snapshot, cx)));
             }
             (Some((Item, id)), Some(snapshot)) => {
                 self.item_views.entry(id.clone()).or_insert_with(|| cx.new(|cx| crate::item_detail_view::ItemDetailView::new(&id, snapshot, cx)));
+            }
+            (Some((Trait, id)), Some(snapshot)) => {
+                self.trait_views.entry(id.clone()).or_insert_with(|| cx.new(|cx| crate::trait_detail_view::TraitDetailView::new(&id, snapshot, cx)));
             }
             _ => {}
         }

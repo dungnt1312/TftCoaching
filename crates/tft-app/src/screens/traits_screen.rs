@@ -1,8 +1,9 @@
 //! "Tộc / Hệ" page: sortable table of trait (tier) stats from the meta snapshot with a name
-//! search, a "hide rare" filter and a detail panel (description, breakpoints, champions).
+//! search, a "hide rare" filter and a side panel (description, breakpoints, champions). A row click
+//! or Enter opens the trait detail modal (`trait_detail_view`).
 //! The visible rows are cached and rebuilt only when snapshot, search, filter or sort changes.
 
-use crate::app_navigation::NavTarget;
+use crate::app_navigation::{NavTarget, navigate};
 use crate::comp_view_parts::{link, new_search_input, no_results, search_box, section_label};
 use crate::design_tokens::{grade_color, radius, text_size, tokens};
 use crate::format_helpers::{avg_place, fmt_games, pct1};
@@ -84,8 +85,8 @@ impl TraitsScreen {
                     this.refresh();
                     cx.notify();
                 }
-                // Enter: show the first row of the filtered list.
-                InputEvent::PressEnter { .. } => this.select_at(0, cx),
+                // Enter: open the selected row (the first one when the selection is filtered out).
+                InputEvent::PressEnter { .. } => this.open_selected(cx),
                 _ => {}
             }
         });
@@ -158,13 +159,25 @@ impl TraitsScreen {
         cx.notify();
     }
 
+    /// Position of the selected row in the visible list.
+    fn selected_pos(&self) -> Option<usize> {
+        self.selected.as_ref().and_then(|(id, t)| self.visible.iter().position(|&i| self.all[i].id == *id && self.all[i].tier == *t))
+    }
+
+    /// Enter: opens the detail modal of the selected row (or the first visible one).
+    fn open_selected(&mut self, cx: &mut Context<Self>) {
+        let pos = self.selected_pos().unwrap_or(0);
+        let Some(&i) = self.visible.get(pos) else { return };
+        self.select_at(pos, cx);
+        navigate(NavTarget::Trait(self.all[i].id.clone()), cx);
+    }
+
     /// Up / Down in the search box: move the selection through the visible rows.
     fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.visible.is_empty() {
             return;
         }
-        let current = self.selected.as_ref().and_then(|(id, t)| self.visible.iter().position(|&i| self.all[i].id == *id && self.all[i].tier == *t));
-        let next = current.map_or(0, |c| (c as isize + delta).clamp(0, self.visible.len() as isize - 1) as usize);
+        let next = self.selected_pos().map_or(0, |c| (c as isize + delta).clamp(0, self.visible.len() as isize - 1) as usize);
         self.select_at(next, cx);
     }
 
@@ -216,8 +229,11 @@ impl TraitsScreen {
             .when(selected, |d| d.bg(tk.selected))
             .hover(|s| s.bg(tk.hover))
             .on_click(cx.listener(move |this, _, _, cx| {
+                // The trait detail opens in the shared modal, like the units / items pages; the
+                // side panel follows the click.
                 this.selected = Some(key.clone());
                 this.refresh_champions();
+                navigate(NavTarget::Trait(key.0.clone()), cx);
                 cx.notify();
             }))
             .child(

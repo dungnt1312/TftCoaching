@@ -12,8 +12,9 @@ use anyhow::{Context, Result, bail};
 const STAT_API: &str = "https://api-hc.metatft.com/tft-stat-api";
 const TTL_ITEM_DETAIL: u64 = 60 * 60 * 1000;
 
-/// Item ids are `DA_Name19_Emblem`-like; anything else never reaches a URL.
-fn valid_item_id(id: &str) -> bool {
+/// Item ids are `DA_Name19_Emblem`-like; anything else never reaches a URL. Trait ids have the
+/// same form (`trait_detail_client`).
+pub(crate) fn valid_item_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 

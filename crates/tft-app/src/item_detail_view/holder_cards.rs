@@ -26,7 +26,7 @@ pub(super) fn unit_link(snapshot: &MetaSnapshot, unit: &str, size: f32, scope: &
 }
 
 /// Right-aligned column captions.
-pub(super) fn captions(cols: &[(f32, &'static str)], cx: &App) -> Div {
+pub(crate) fn captions(cols: &[(f32, &'static str)], cx: &App) -> Div {
     let tk = tokens(cx);
     h_flex().gap(px(6.)).child(div().flex_1()).children(cols.iter().map(|(w, t)| div().w(px(*w)).flex_none().text_right().text_size(px(text_size::micro())).text_color(tk.text_secondary).child(*t)))
 }

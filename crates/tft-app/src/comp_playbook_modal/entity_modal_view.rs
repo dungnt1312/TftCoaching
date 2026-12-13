@@ -123,14 +123,21 @@ impl CompPlaybookModal {
                     .child(div().text_size(px(text_size::caption())).text_color(tk.text_secondary).child(kind_label(kind))),
             )
             .child(buttons);
-        // Champions and items render the shared detail views (the very ones the "Tướng" / "Trang bị"
-        // pages expand); the other kinds keep their hover-card body + the comps that use them.
-        let content = match (kind, self.unit_views.get(id)) {
-            (IconKind::Champion, Some(view)) => div().p(px(20.)).child(view.clone()).into_any_element(),
-            _ => match (kind, self.item_views.get(id)) {
-                (IconKind::Item, Some(view)) => div().p(px(20.)).child(view.clone()).into_any_element(),
-                _ => self.render_entity_card_and_comps(snapshot, kind, id, &name, panel_w, cx).into_any_element(),
-            },
+        // Champions, items and traits render their detail view (traits with the comps that use them
+        // below it); augments keep their hover-card body + the comps.
+        let detail: Option<AnyView> = match kind {
+            IconKind::Champion => self.unit_views.get(id).map(|v| v.clone().into()),
+            IconKind::Item => self.item_views.get(id).map(|v| v.clone().into()),
+            IconKind::Trait => self.trait_views.get(id).map(|v| v.clone().into()),
+            IconKind::Augment => None,
+        };
+        let content = match detail {
+            Some(view) => v_flex()
+                .p(px(20.))
+                .gap(px(16.))
+                .child(view)
+                .when(kind == IconKind::Trait, |d| d.child(self.comps_column(snapshot, kind, id, &name, cx))),
+            None => self.render_entity_card_and_comps(snapshot, kind, id, &name, panel_w, cx),
         };
         // Fixed-height scroll container around the content (a wrapping flex row that scrolls
         // itself grows to its content and pushes the header out of the panel).
@@ -168,6 +175,13 @@ impl CompPlaybookModal {
             .bg(tk.surface)
             .text_size(px(text_size::caption()))
             .children(entity_card_body(snapshot, kind, id, cx));
+        let comps_col = self.comps_column(snapshot, kind, id, name, cx).flex_1().min_w(px(300.));
+        h_flex().flex_wrap().items_start().gap(px(16.)).p(px(20.)).child(card).child(comps_col)
+    }
+
+    /// "Đội hình dùng …": the meta comps that use the entity, a row opens that comp.
+    fn comps_column(&self, snapshot: &MetaSnapshot, kind: IconKind, id: &str, name: &str, cx: &mut Context<Self>) -> Div {
+        let tk = tokens(cx);
         let comps = comps_using(snapshot, kind, id);
         let comp_rows = comps.iter().map(|comp| {
             let comp_id = comp.id.clone();
@@ -203,14 +217,11 @@ impl CompPlaybookModal {
                         .child(format!("Top 4 {}", pct(comp.stats.top4))),
                 )
         });
-        let comps_col = v_flex()
-            .flex_1()
-            .min_w(px(300.))
+        v_flex()
             .gap(px(8.))
             .child(div().text_size(px(text_size::headline())).font_weight(FontWeight::SEMIBOLD).child(format!("Đội hình dùng {name} ({})", comps.len())))
             .child(div().text_size(px(text_size::micro())).text_color(tk.text_secondary).child("Bấm để xem cách triển khai · xếp theo hạng TB"))
             .children(comp_rows)
-            .when(comps.is_empty(), |d| d.child(div().text_color(tk.text_secondary).child("Chưa có đội hình meta nào dùng mục này.")));
-        h_flex().flex_wrap().items_start().gap(px(16.)).p(px(20.)).child(card).child(comps_col)
+            .when(comps.is_empty(), |d| d.child(div().text_color(tk.text_secondary).child("Chưa có đội hình meta nào dùng mục này.")))
     }
 }

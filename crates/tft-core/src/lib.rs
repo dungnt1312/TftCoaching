@@ -91,5 +91,8 @@ pub mod team_planner_store;
 pub mod unit_detail_client;
 pub mod unit_detail_raw;
 pub mod unit_detail_stats;
+pub mod trait_detail_client;
+pub mod trait_detail_raw;
+pub mod trait_detail_stats;
 pub mod trait_unlock_planner;
 pub mod windows_dpapi_secret;
