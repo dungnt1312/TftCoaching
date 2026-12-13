@@ -26,7 +26,12 @@ impl PinnedSupport {
         set_pinned_ids(saved_ids, cx);
         let events = cx.subscribe_in(&view, window, |root, _, event: &PinnedCompsEvent, window, cx| match event {
             PinnedCompsEvent::Open(id) => {
-                window.activate_window();
+                // During a match the app is minimized: show it over the game like Alt+Q does.
+                if root.in_game.active() {
+                    root.show_in_game_app(window, cx);
+                } else {
+                    window.activate_window();
+                }
                 root.go_to(NavTarget::Comp(id.clone()), window, cx);
             }
             PinnedCompsEvent::Unpin(id) => toggle_pinned(id, cx),
@@ -74,6 +79,8 @@ impl AppRoot {
 
     /// Alt+W (global): show the mini window where it was last left, or hide it.
     pub(crate) fn toggle_pinned_window(&mut self, cx: &mut Context<Self>) {
+        // In-game mode sets its "opened it myself" mark after this call; a user toggle clears it.
+        self.in_game.strip_toggled_by_user();
         if self.pinned_comps.window.read(cx).is_open() {
             self.close_pinned_window(cx);
         } else {
@@ -83,6 +90,8 @@ impl AppRoot {
     }
 
     pub(crate) fn close_pinned_window(&mut self, cx: &mut Context<Self>) {
+        // Closed by hand (×) or at match end: nothing left for in-game mode to close.
+        self.in_game.strip_toggled_by_user();
         self.remember_pinned_origin(cx);
         PinnedWindow::close(&self.pinned_comps.window, cx);
     }

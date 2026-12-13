@@ -2,7 +2,7 @@
 //! their empty space. These windows are `WS_EX_NOACTIVATE` so a click never takes focus from the
 //! game, and the OS caption drag (`WindowControlArea::Drag` → `HTCAPTION`) is unreliable on such
 //! windows. Instead a mouse-down starts a short loop that follows the cursor (`GetCursorPos`) and
-//! moves the window with `SWP_NOACTIVATE` until the left button is released, even when the
+//! moves the window with `SWP_NOACTIVATE` until the primary mouse button is released, even when the
 //! cursor outruns the window.
 
 use gpui_kit::*;
@@ -34,9 +34,12 @@ pub fn start_drag(window: &Window, flag: &DragFlag, cx: &mut App, on_done: impl 
     let Some(raw) = raw_handle(window) else { return };
     let Some((cursor0, origin0)) = native::cursor_and_origin(raw) else { return };
     let flag = flag.clone();
+    // Which physical button is the primary one is decided once per press (left-handed setting).
+    let button = primary_button_vk(native::buttons_swapped());
     cx.spawn(async move |cx| {
         let mut moved = false;
-        while native::left_button_down() {
+        // Ends when the button is up, the window is gone or the cursor can no longer be read.
+        while native::button_down(button) && native::window_alive(raw) {
             cx.background_executor().timer(STEP).await;
             let Some(cursor) = native::cursor() else { break };
             let (dx, dy) = (cursor.0 - cursor0.0, cursor.1 - cursor0.1);
@@ -56,6 +59,16 @@ pub fn start_drag(window: &Window, flag: &DragFlag, cx: &mut App, on_done: impl 
     .detach();
 }
 
+const VK_LBUTTON: i32 = 0x01;
+const VK_RBUTTON: i32 = 0x02;
+
+/// Virtual key of the button GPUI reports as `MouseButton::Left`: with swapped mouse buttons
+/// (`SM_SWAPBUTTON`) the logical primary button is the physical right one, but
+/// `GetAsyncKeyState` reads physical buttons.
+fn primary_button_vk(swapped: bool) -> i32 {
+    if swapped { VK_RBUTTON } else { VK_LBUTTON }
+}
+
 /// Raw Win32 handle of a GPUI window.
 pub fn raw_handle(window: &Window) -> Option<isize> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -68,8 +81,10 @@ pub fn raw_handle(window: &Window) -> Option<isize> {
 #[cfg(windows)]
 mod native {
     use windows::Win32::Foundation::{HWND, POINT, RECT};
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos};
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetCursorPos, GetSystemMetrics, GetWindowRect, IsWindow, SM_SWAPBUTTON, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+    };
 
     fn hwnd(raw: isize) -> HWND {
         HWND(raw as *mut core::ffi::c_void)
@@ -89,9 +104,20 @@ mod native {
         Some((cursor()?, (r.left, r.top)))
     }
 
-    pub fn left_button_down() -> bool {
+    pub fn button_down(vk: i32) -> bool {
         // SAFETY: reads the async key state; the high bit means "down now".
-        unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000 != 0 }
+        unsafe { GetAsyncKeyState(vk) as u16 & 0x8000 != 0 }
+    }
+
+    /// Left-handed setting: the physical buttons are swapped.
+    pub fn buttons_swapped() -> bool {
+        // SAFETY: plain system metric query.
+        unsafe { GetSystemMetrics(SM_SWAPBUTTON) != 0 }
+    }
+
+    pub fn window_alive(raw: isize) -> bool {
+        // SAFETY: IsWindow accepts any handle value.
+        unsafe { IsWindow(Some(hwnd(raw))).as_bool() }
     }
 
     pub fn move_window(raw: isize, x: i32, y: i32) {
@@ -110,8 +136,26 @@ mod native {
     pub fn cursor_and_origin(_raw: isize) -> Option<((i32, i32), (i32, i32))> {
         None
     }
-    pub fn left_button_down() -> bool {
+    pub fn button_down(_vk: i32) -> bool {
+        false
+    }
+    pub fn buttons_swapped() -> bool {
+        false
+    }
+    pub fn window_alive(_raw: isize) -> bool {
         false
     }
     pub fn move_window(_raw: isize, _x: i32, _y: i32) {}
+}
+
+#[cfg(test)]
+mod tests {
+    // Explicit imports: a glob would pull in `gpui_kit::*` and shadow `#[test]`.
+    use super::{VK_LBUTTON, VK_RBUTTON, primary_button_vk};
+
+    #[test]
+    fn primary_button_follows_the_swap_setting() {
+        assert_eq!(primary_button_vk(false), VK_LBUTTON);
+        assert_eq!(primary_button_vk(true), VK_RBUTTON);
+    }
 }

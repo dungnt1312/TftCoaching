@@ -4,6 +4,8 @@
 //! tool window, frameless, never takes focus; as tall as its content (`pinned_window_fit_height`).
 //! `PinnedWindow` opens / closes it and reports its position for prefs.
 
+#[path = "pinned_comps/compact_window_nav_guard.rs"]
+mod compact_window_nav_guard;
 #[path = "pinned_comps/pinned_comp_detail_loader.rs"]
 mod pinned_comp_detail_loader;
 #[path = "pinned_comps/pinned_comp_strip.rs"]
@@ -19,6 +21,10 @@ mod pinned_window_origin;
 
 // Public entry point for the owner (`app_root_pinned`).
 pub use pinned_window_controller::PinnedWindow;
+/// The display holding a logical-px origin (placement of the in-game launcher).
+pub(crate) use pinned_window_origin::display_holding;
+/// Link clicks in the strip's compact detail do not navigate (`comp_view_parts`).
+pub(crate) use compact_window_nav_guard::suppressed as nav_suppressed;
 /// Same never-activating setup for the in-game launcher window.
 pub(crate) use pinned_window_no_activate::apply as apply_no_activate;
 

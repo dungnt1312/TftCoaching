@@ -46,7 +46,34 @@ impl UiPrefs {
     pub fn save(&self) {
         let _ = std::fs::create_dir_all(cache_dir());
         if let Ok(bytes) = serde_json::to_vec_pretty(self) {
-            let _ = std::fs::write(prefs_file(), bytes);
+            let _ = write_atomic(&prefs_file(), &bytes);
         }
+    }
+}
+
+/// Writes next to `path` and renames over it, so a kill mid-write never leaves a truncated file
+/// (which would reset every remembered preference on the next start).
+fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_atomic;
+
+    #[test]
+    fn replaces_existing_file_and_leaves_no_temp() {
+        let dir = std::env::temp_dir().join(format!("tft-ui-prefs-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ui-prefs.json");
+        write_atomic(&path, b"old").unwrap();
+        write_atomic(&path, b"new").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        assert!(!dir.join("ui-prefs.json.tmp").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

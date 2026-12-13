@@ -1,47 +1,19 @@
 //! Win32 side of the in-game mode: is a TFT match running (the League game client's window,
 //! class `RiotWindowClass`, exists only during a match; the lobby client is a different
 //! window), and moving the main window around it without the re-entrancy of doing it inside a
-//! GPUI update (callers post these to the foreground executor).
+//! GPUI update (callers post these to the foreground executor). The decisions live in
+//! `in_game_rules`.
 
-/// A rectangle in physical screen pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PxRect {
-    pub left: i32,
-    pub top: i32,
-    pub right: i32,
-    pub bottom: i32,
-}
-
-impl PxRect {
-    pub fn width(&self) -> i32 {
-        self.right - self.left
-    }
-
-    pub fn height(&self) -> i32 {
-        self.bottom - self.top
-    }
-
-    pub fn intersects(&self, other: &PxRect) -> bool {
-        self.left < other.right && other.left < self.right && self.top < other.bottom && other.top < self.bottom
-    }
-
-    /// A `w`×`h` rectangle centered in `self`, shrunk to at most 90 % of it.
-    pub fn centered(&self, w: i32, h: i32) -> PxRect {
-        let w = w.min(self.width() * 9 / 10).max(1);
-        let h = h.min(self.height() * 9 / 10).max(1);
-        let left = self.left + (self.width() - w) / 2;
-        let top = self.top + (self.height() - h) / 2;
-        PxRect { left, top, right: left + w, bottom: top + h }
-    }
-}
+use super::in_game_rules::{GameProbe, PxRect};
 
 #[cfg(windows)]
 mod imp {
-    use super::PxRect;
+    use super::{GameProbe, PxRect};
+    use crate::in_game_mode::in_game_rules::{classify_game_rect, leave_show_cmd};
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowPlacement, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, SW_SHOWMINNOACTIVE, SW_SHOWMAXIMIZED, SW_SHOWNORMAL,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+        FindWindowW, GetWindowPlacement, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, SW_SHOWMAXIMIZED, SW_SHOWNORMAL, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
     };
     use windows::core::w;
 
@@ -64,15 +36,20 @@ mod imp {
         PxRect { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
     }
 
-    /// The running match's window, if any (a tiny or empty window does not count).
-    pub fn game_rect() -> Option<PxRect> {
+    /// Looks at the game client's window: missing = no match; a minimized (alt-tabbed) or tiny
+    /// one is still a match, just without a usable rect.
+    pub fn probe_game() -> GameProbe {
         // SAFETY: plain lookups of a top-level window by class name.
         unsafe {
-            let game = FindWindowW(w!("RiotWindowClass"), None).ok()?;
+            let Ok(game) = FindWindowW(w!("RiotWindowClass"), None) else { return GameProbe::Gone };
+            if IsIconic(game).as_bool() {
+                return GameProbe::Hold;
+            }
             let mut r = RECT::default();
-            GetWindowRect(game, &mut r).ok()?;
-            let rect = to_rect(r);
-            (rect.width() >= 200 && rect.height() >= 200).then_some(rect)
+            match GetWindowRect(game, &mut r) {
+                Ok(()) => classify_game_rect(to_rect(r)),
+                Err(_) => GameProbe::Hold,
+            }
         }
     }
 
@@ -84,6 +61,12 @@ mod imp {
         Some(to_rect(r))
     }
 
+    /// Whether the window is minimized right now.
+    pub fn is_iconic(raw: isize) -> bool {
+        // SAFETY: plain query of a window of this process.
+        unsafe { IsIconic(hwnd(raw)).as_bool() }
+    }
+
     pub fn save_placement(raw: isize) -> Option<Placement> {
         let mut wp = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
         // SAFETY: wp is a correctly sized out struct.
@@ -91,14 +74,16 @@ mod imp {
         Some(Placement(wp))
     }
 
-    /// After the match: the saved size / maximized state comes back, but the window stays
-    /// minimized (no pop-up over the client); restoring it shows it as before the match.
-    pub fn restore_placement_minimized(raw: isize, saved: Placement, topmost: bool) {
+    /// After the match: the saved size / maximized state comes back. A minimized window stays
+    /// minimized (no pop-up over the client); one the user is looking at stays visible.
+    pub fn restore_placement(raw: isize, saved: Placement, topmost: bool) {
         let mut wp = saved.0;
-        if wp.showCmd == SW_SHOWMAXIMIZED.0 as u32 {
+        let was_maximized = wp.showCmd == SW_SHOWMAXIMIZED.0 as u32;
+        let iconic = is_iconic(raw);
+        wp.showCmd = leave_show_cmd(iconic, wp.showCmd);
+        if iconic && was_maximized {
             wp.flags |= WPF_RESTORETOMAXIMIZED;
         }
-        wp.showCmd = SW_SHOWMINNOACTIVE.0 as u32;
         // SAFETY: raw is a live window of this process; wp came from GetWindowPlacement.
         unsafe {
             let _ = SetWindowPlacement(hwnd(raw), &wp);
@@ -124,7 +109,7 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    use super::PxRect;
+    use super::{GameProbe, PxRect};
 
     #[derive(Clone, Copy)]
     pub struct Placement;
@@ -135,46 +120,22 @@ mod imp {
         }
     }
 
-    pub fn game_rect() -> Option<PxRect> {
-        None
+    pub fn probe_game() -> GameProbe {
+        GameProbe::Gone
     }
     pub fn window_rect(_raw: isize) -> Option<PxRect> {
         None
     }
+    pub fn is_iconic(_raw: isize) -> bool {
+        false
+    }
     pub fn save_placement(_raw: isize) -> Option<Placement> {
         None
     }
-    pub fn restore_placement_minimized(_raw: isize, _saved: Placement, _topmost: bool) {}
+    pub fn restore_placement(_raw: isize, _saved: Placement, _topmost: bool) {}
     pub fn show_over_game(_raw: isize, _rect: PxRect) {}
 }
 
-pub use imp::{Placement, game_rect, restore_placement_minimized, save_placement, show_over_game, window_rect};
+pub use imp::{Placement, is_iconic, probe_game, restore_placement, save_placement, show_over_game, window_rect};
 
 pub use crate::window_drag_mover::raw_handle;
-
-#[cfg(test)]
-mod tests {
-    use super::PxRect;
-
-    const SCREEN: PxRect = PxRect { left: 0, top: 0, right: 1920, bottom: 1080 };
-
-    #[test]
-    fn centered_keeps_size_and_centers() {
-        assert_eq!(SCREEN.centered(1300, 700), PxRect { left: 310, top: 190, right: 1610, bottom: 890 });
-    }
-
-    #[test]
-    fn centered_shrinks_to_ninety_percent() {
-        let small = PxRect { left: 100, top: 0, right: 1100, bottom: 600 };
-        let r = small.centered(1300, 700);
-        assert_eq!((r.width(), r.height()), (900, 540));
-        assert_eq!((r.left, r.top), (150, 30));
-    }
-
-    #[test]
-    fn intersects_only_when_overlapping() {
-        let second = PxRect { left: 1920, top: 0, right: 3840, bottom: 1080 };
-        assert!(!SCREEN.intersects(&second));
-        assert!(SCREEN.intersects(&PxRect { left: 1800, top: 10, right: 2000, bottom: 50 }));
-    }
-}

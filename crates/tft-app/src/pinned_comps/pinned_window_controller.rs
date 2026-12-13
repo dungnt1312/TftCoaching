@@ -49,9 +49,10 @@ impl PinnedWindow {
     }
 
     fn open(this: &Entity<Self>, view: Entity<PinnedCompsView>, origin: Option<(f32, f32)>, cx: &mut App) {
-        let origin = pinned_window_origin::resolve_origin(origin, WINDOW_W, SCREEN_MARGIN, cx);
+        let (origin, display_id) = pinned_window_origin::resolve_origin(origin, WINDOW_W, SCREEN_MARGIN, cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(WINDOW_W), px(WINDOW_H))))),
+            display_id,
             kind: WindowKind::PopUp,
             titlebar: None,
             focus: false,
@@ -65,8 +66,9 @@ impl PinnedWindow {
             w.close_when_opened = false;
         });
         // The view entity lives in the App, so the window can adopt it directly.
-        let opening = cx.open_window(options, move |window, _| {
+        let opening = cx.open_window(options, move |window, cx| {
             pinned_window_no_activate::apply(window);
+            super::compact_window_nav_guard::register(window, cx);
             if crate::offscreen_capture_mode::enabled() {
                 crate::offscreen_capture_mode::show_offscreen_sized(window, None);
             }

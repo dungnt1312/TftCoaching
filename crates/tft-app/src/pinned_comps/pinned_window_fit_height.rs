@@ -1,7 +1,7 @@
-//! Keeps the pinned mini window exactly as tall as its content (collapsed bar ↔ cards), so it
+//! Keeps the pinned mini window exactly as tall as its content (strip ↔ strip + detail), so it
 //! never covers more of the game than it needs.
 //!
-//! The view measures its content in `on_children_prepainted` and calls `fit_height`. The resize
+//! The view measures its content in `on_children_prepainted` and calls `fit_size`. The resize
 //! is posted to the foreground executor (never inside a frame: the native call re-enters the
 //! window proc). On Windows we call `SetWindowPos` ourselves with `SWP_NOACTIVATE`: GPUI's own
 //! `Window::resize` omits it and would pull focus away from the game.

@@ -25,8 +25,8 @@ mod imp {
         WNDPROC, WS_EX_NOACTIVATE,
     };
 
-    /// Original (gpui) window proc. Every GPUI window of this process shares one class proc and
-    /// only one mini window exists at a time, so a single slot is enough.
+    /// Original (gpui) window proc. Every GPUI window of this process shares one class proc (the
+    /// pinned strip and the in-game launcher both use this), so a single slot is enough.
     static ORIGINAL_PROC: AtomicIsize = AtomicIsize::new(0);
 
     unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {

@@ -77,10 +77,12 @@ impl Render for LauncherView {
     }
 }
 
-/// Window options of the launcher at `origin` (logical px).
-pub fn window_options(origin: Point<Pixels>) -> WindowOptions {
+/// Window options of the launcher at `origin` (logical px) on the display that holds it:
+/// without the display id GPUI would open a default-sized window on the primary monitor.
+pub fn window_options(origin: Point<Pixels>, display_id: Option<DisplayId>) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(LAUNCHER_W), px(LAUNCHER_H))))),
+        display_id,
         kind: WindowKind::PopUp,
         titlebar: None,
         focus: false,

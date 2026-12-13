@@ -246,7 +246,12 @@ pub fn link_with_tip(id: impl Into<ElementId>, target: NavTarget, child: impl In
         .border_color(transparent_black())
         .hover(|s| s.border_color(rgb(0x8a96ff)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |_, _, cx| navigate(target.clone(), cx));
+        .on_click(move |_, window, cx| {
+            // The pinned strip's compact detail must not change the (hidden) main window.
+            if !crate::pinned_comps_window::nav_suppressed(window, cx) {
+                navigate(target.clone(), cx);
+            }
+        });
     match entity {
         Some((kind, entity_id)) => with_card_hint(el, kind, &entity_id),
         None => el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)),

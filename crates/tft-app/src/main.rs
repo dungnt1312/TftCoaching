@@ -30,7 +30,6 @@ mod format_helpers;
 mod game_icons;
 mod hex_board_shape;
 mod global_hotkey;
-mod overlay_window;
 mod in_game_mode;
 mod pinned_comps_state;
 mod player_history_cache;
@@ -83,9 +82,10 @@ fn main() {
             // Theme switching is off for now: always dark, ignoring the remembered / system theme.
             let dark = !design_tokens::THEME_SWITCH_ENABLED || remembered_dark.unwrap_or_else(|| matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark));
             // Dev aid (screenshots): `TFT_THEME=light|dark` forces a theme.
+            // Debug builds only.
             let dark = match std::env::var("TFT_THEME").as_deref() {
-                Ok("light") => false,
-                Ok("dark") => true,
+                Ok("light") if cfg!(debug_assertions) => false,
+                Ok("dark") if cfg!(debug_assertions) => true,
                 _ => dark,
             };
             design_tokens::apply_app_theme(if dark { ThemeMode::Dark } else { ThemeMode::Light }, cx);

@@ -8,8 +8,10 @@
 use gpui_kit::*;
 
 
+/// Debug builds only: a stray `TFT_CAPTURE=1` in a user's environment must not turn the
+/// release app into a hidden, hotkey-less window.
 pub fn enabled() -> bool {
-    std::env::var("TFT_CAPTURE").is_ok_and(|v| v == "1")
+    cfg!(debug_assertions) && std::env::var("TFT_CAPTURE").is_ok_and(|v| v == "1")
 }
 
 /// Window size in physical pixels from `TFT_CAPTURE_SIZE` ("1400x1800").

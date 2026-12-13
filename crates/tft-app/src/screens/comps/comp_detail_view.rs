@@ -53,7 +53,7 @@ impl CompDetailView {
     /// The compact four-tab variant shown in the in-game pinned window.
     pub fn new_compact(snapshot: Rc<MetaSnapshot>, comp_id: &str, details: Option<Rc<CompDetails>>, cx: &mut Context<Self>) -> Self {
         // Dev aid like `TFT_COMP_TAB`: `TFT_COMPACT_TAB=0..3` opens that compact tab first.
-        let tab = std::env::var("TFT_COMPACT_TAB").ok().and_then(|v| v.parse::<usize>().ok()).and_then(|i| CompactTab::ALL.get(i).copied());
+        let tab = cfg!(debug_assertions).then(|| std::env::var("TFT_COMPACT_TAB").ok()).flatten().and_then(|v| v.parse::<usize>().ok()).and_then(|i| CompactTab::ALL.get(i).copied());
         Self { compact: true, compact_tab: tab.unwrap_or(CompactTab::Levels), ..Self::new(snapshot, comp_id, details, cx) }
     }
 

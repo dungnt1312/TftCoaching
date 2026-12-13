@@ -32,13 +32,10 @@ pub struct AppRoot {
     pub(crate) icons_downloading: bool,
     pub(crate) error: Option<String>,
     pub(crate) screens: AppScreens,
-    pub(crate) overlay: Option<AnyWindowHandle>,
     /// Pending filter change; replacing it cancels the previous one (debounce).
     filter_debounce: Option<Task<()>>,
     /// Bumped per icon load; results of an older load are ignored.
     icon_generation: u64,
-    /// An overlay window is being created (guards double toggles).
-    pub(crate) overlay_opening: bool,
     pub(crate) sidebar_collapsed: bool,
     pub(crate) pinned: bool,
     pub(crate) prefs: UiPrefs,
@@ -89,10 +86,8 @@ impl AppRoot {
             icons_downloading: false,
             error: None,
             screens,
-            overlay: None,
             filter_debounce: None,
             icon_generation: 0,
-            overlay_opening: false,
             sidebar_collapsed: prefs.sidebar_collapsed,
             pinned: prefs.pinned,
             prefs,
@@ -148,15 +143,17 @@ impl AppRoot {
         if !crate::offscreen_capture_mode::enabled() {
             crate::global_hotkey::listen(window, cx);
         }
-        // Closing the main window quits the app (otherwise the topmost overlay would linger with
-        // the bridge port and hotkey still taken).
+        // Closing the main window quits the app (otherwise the topmost pinned window would linger
+        // with the bridge port and hotkey still taken).
         let weak = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
-            // Remember where the window was (restored on next start).
-            let b = window.bounds();
             weak.update(cx, |root, cx| {
-                root.prefs.window = Some([f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width), f32::from(b.size.height)]);
-                root.save_prefs();
+                // Remember where the window was (restored on next start): the pre-match place
+                // during a match, never a minimized window's parked origin.
+                if let Some(rect) = root.window_rect_for_prefs(window) {
+                    root.prefs.window = Some(rect);
+                    root.save_prefs();
+                }
                 root.remember_pinned_origin(cx);
                 root.cancel_update_download();
             })
