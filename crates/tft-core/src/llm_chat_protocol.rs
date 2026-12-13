@@ -2,6 +2,7 @@
 //! (`{"role", "content", "tool_calls", "tool_call_id"}`) so any provider that speaks the standard
 //! works. One blocking POST per call — run off the UI thread.
 
+use crate::http_body_limit::{MAX_LLM_RESPONSE_BYTES, read_body_capped};
 use crate::llm_provider_settings::LlmSettings;
 use anyhow::{Context, Result, anyhow};
 use serde_json::{Value, json};
@@ -102,7 +103,12 @@ pub fn assistant_reply(response: &Value) -> Result<(Value, String)> {
 pub fn post_chat(settings: &LlmSettings, body: &Value) -> Result<Value> {
     anyhow::ensure!(settings.is_configured(), "Chưa cấu hình AI: nhập Base URL và Model trong Cài đặt › Trợ lý AI");
     let endpoint = settings.endpoint();
-    let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(180)).build().context("không tạo được HTTP client")?;
+    // A slow answer may take minutes, but a host that never answers the connect is given up early.
+    let client = reqwest::blocking::Client::builder()
+        .connect_timeout(crate::metatft_client::CONNECT_TIMEOUT)
+        .timeout(Duration::from_secs(180))
+        .build()
+        .context("không tạo được HTTP client")?;
     let mut request = client.post(&endpoint).header("content-type", "application/json").body(body.to_string());
     let key = settings.effective_api_key();
     if !key.is_empty() {
@@ -113,8 +119,9 @@ pub fn post_chat(settings: &LlmSettings, body: &Value) -> Result<Value> {
     // errors embed the full URL, so that URL is stripped from the error too.
     let response = request.send().map_err(|e| anyhow!("không kết nối được {}: {}", settings.endpoint_origin(), e.without_url()))?;
     let status = response.status();
-    let raw = response.text().context("không đọc được phản hồi của LLM")?;
-    let reply: Value = serde_json::from_str(&raw).map_err(|_| anyhow!("LLM trả về dữ liệu không phải JSON (HTTP {status}): kiểm tra Base URL"))?;
+    // Capped read; its error is already free of the URL (see `read_body_capped`).
+    let raw = read_body_capped(response, MAX_LLM_RESPONSE_BYTES).context("không đọc được phản hồi của LLM")?;
+    let reply: Value = serde_json::from_slice(&raw).map_err(|_| anyhow!("LLM trả về dữ liệu không phải JSON (HTTP {status}): kiểm tra Base URL"))?;
     if !status.is_success() {
         let message = reply["error"]["message"].as_str().or(reply["error"].as_str()).unwrap_or("lỗi không rõ");
         return Err(anyhow!("LLM lỗi HTTP {status}: {message}"));

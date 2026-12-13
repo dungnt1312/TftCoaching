@@ -3,6 +3,7 @@
 //! (darkened 12%); the alpha stays. Tinted copies are built once into
 //! `icons/augments_tinted/<stem>_<rarity>.png` (plus the 3 rarity filter badges).
 
+use crate::http_body_limit::{MAX_PICTURE_BYTES, read_body_capped};
 use crate::icon_cache::{IconKind, icon_path, icon_stem};
 use crate::meta_cache_store::cache_dir;
 use crate::meta_snapshot::MetaSnapshot;
@@ -84,7 +85,7 @@ fn fetch_once(url: &str, path: &PathBuf) {
     if path.exists() {
         return;
     }
-    let bytes = crate::metatft_client::http_client().ok().and_then(|c| c.get(url).send().ok()).filter(|r| r.status().is_success()).and_then(|r| r.bytes().ok());
+    let bytes = crate::metatft_client::http_client().ok().and_then(|c| c.get(url).send().ok()).filter(|r| r.status().is_success()).and_then(|r| read_body_capped(r, MAX_PICTURE_BYTES).ok());
     if let Some(bytes) = bytes {
         let _ = std::fs::write(path, bytes);
     }

@@ -7,6 +7,7 @@
 //! `download_tacticians` saved the file. A failed download is retried only after
 //! `FAILED_BACKOFF` (pictures are cosmetic).
 
+use crate::http_body_limit::{MAX_PICTURE_BYTES, read_body_capped};
 use crate::meta_cache_store::cache_dir;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -162,7 +163,7 @@ fn fetch_one(client: &reqwest::blocking::Client, pic: &Picture) -> bool {
     if !response.status().is_success() {
         return false;
     }
-    let Ok(bytes) = response.bytes() else { return false };
+    let Ok(bytes) = read_body_capped(response, MAX_PICTURE_BYTES) else { return false };
     // Only keep real PNGs (some errors come back as text / html).
     if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         return false;

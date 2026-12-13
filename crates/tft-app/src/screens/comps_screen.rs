@@ -86,7 +86,7 @@ pub struct CompsScreen {
     prefetch_generation: u64,
     /// `TFT_COMPS_QUERY` dev aid applied (once).
     dev_query_done: bool,
-    /// "<set>|<patch>" the loaded details belong to.
+    /// "<set>|<patch>|<queue id>" the loaded details belong to.
     details_key: String,
     list_scroll: ScrollHandle,
     /// Set by `focus_comp` (no window there): the search box is emptied on the next render.
@@ -175,9 +175,11 @@ impl CompsScreen {
     }
 
     pub fn set_snapshot(&mut self, snapshot: Rc<MetaSnapshot>, cx: &mut Context<Self>) {
-        let key = format!("{}|{}", snapshot.set_name, snapshot.patch);
+        // The queue is part of the key: comp ids are cluster numbers of one queue's clustering, so
+        // the same id may be another comp in Ranked and in Double Up.
+        let key = format!("{}|{}|{}", snapshot.set_name, snapshot.patch, snapshot.filter.queue.id());
         if key != self.details_key {
-            // New patch / season: old details no longer describe these comps.
+            // New patch / season / queue: old details no longer describe these comps.
             self.details.clear();
             self.detail_state.clear();
             self.stale_before_request = self.request_id;

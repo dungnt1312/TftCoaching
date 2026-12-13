@@ -7,6 +7,7 @@
 //! - network or server errors fall back to the stale copy instead of failing.
 //! `network_requests()` counts real HTTP requests (for tests and the status line).
 
+use crate::http_body_limit::{MAX_JSON_BYTES, read_body_capped};
 use crate::meta_cache_store::cache_dir;
 use anyhow::{Context, Result, anyhow};
 use serde::de::DeserializeOwned;
@@ -140,9 +141,10 @@ pub fn get_cached_json<T: DeserializeOwned>(client: &reqwest::blocking::Client, 
         etag: header(&response, reqwest::header::ETAG),
         last_modified: header(&response, reqwest::header::LAST_MODIFIED),
     };
-    let body = match response.bytes() {
+    // Capped: an oversized body is refused like a broken download (stale copy, else an error).
+    let body = match read_body_capped(response, MAX_JSON_BYTES) {
         Ok(b) => b,
-        Err(err) => return stale(anyhow!(err).context(format!("{url}: tải dở dang"))),
+        Err(err) => return stale(err.context(format!("{url}: tải dở dang"))),
     };
     match serde_json::from_slice::<T>(&body) {
         Ok(value) => {

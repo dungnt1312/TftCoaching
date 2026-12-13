@@ -3,6 +3,7 @@
 //! network for what actually expired (a filter switch re-downloads just the 4 stat tables, and
 //! only if that filter was not fetched in the last hours). Blocking: call it off the UI thread.
 
+use crate::http_body_limit::{MAX_JSON_BYTES, read_body_capped};
 use crate::http_json_cache::get_cached_json;
 use crate::meta_snapshot::MetaSnapshot;
 use crate::meta_snapshot_builder::build_snapshot;
@@ -31,9 +32,14 @@ const TTL_AUGMENT_TIERS: u64 = 12 * HOUR;
 /// Names/recipes/icons only change with a patch; revalidated cheaply (ETag → 304) after this.
 const TTL_LOOKUP: u64 = 24 * HOUR;
 
+/// A host that does not answer the TCP/TLS connect is given up after this, instead of holding a
+/// download thread for the whole request timeout.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
 pub fn http_client() -> Result<reqwest::blocking::Client> {
     reqwest::blocking::Client::builder()
         .user_agent("tftcoaching/0.1 (personal use)")
+        .connect_timeout(CONNECT_TIMEOUT)
         .timeout(Duration::from_secs(40))
         .build()
         .context("không tạo được HTTP client")
@@ -43,7 +49,8 @@ pub fn get_json<T: DeserializeOwned>(client: &reqwest::blocking::Client, url: &s
     let response = client.get(url).send().with_context(|| format!("không gọi được {url}"))?;
     let status = response.status();
     anyhow::ensure!(status.is_success(), "{url} trả về HTTP {status}");
-    response.json::<T>().with_context(|| format!("{url}: dữ liệu không đúng định dạng (MetaTFT có thể đã đổi API)"))
+    let body = read_body_capped(response, MAX_JSON_BYTES).with_context(|| format!("{url}: tải dở dang"))?;
+    serde_json::from_slice(&body).with_context(|| format!("{url}: dữ liệu không đúng định dạng (MetaTFT có thể đã đổi API)"))
 }
 
 pub fn now_ms() -> u64 {

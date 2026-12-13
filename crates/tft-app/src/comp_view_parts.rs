@@ -3,7 +3,7 @@
 
 use crate::app_navigation::{NavTarget, navigate};
 use crate::design_tokens::{radius, text_size, tokens};
-use crate::game_icons::{IconKind, game_icon, game_icon_card};
+use crate::game_icons::{IconKind, game_icon};
 use gpui_kit::component::input::{Input, InputState};
 use crate::entity_hover_card::{entity_of, with_card, with_card_hint};
 use gpui_kit::component::tooltip::Tooltip;
@@ -112,65 +112,6 @@ pub fn section_label(text: impl Into<SharedString>, cx: &App) -> Div {
 /// Wrapping row of chips.
 pub fn chip_row() -> Div {
     h_flex().flex_wrap().gap(px(6.))
-}
-
-/// A comp's final board as MetaTFT shows it: champion portraits with each carry's 3 items
-/// as mini icons underneath.
-#[allow(dead_code)] // public helper for other screens; the comps page uses `comp_board_starred`
-pub fn comp_board(snapshot: &MetaSnapshot, comp: &tft_core::meta_snapshot::MetaComp, cx: &App) -> Div {
-    let mut units: Vec<&String> = comp.units.iter().collect();
-    // Cheapest first, like the in-game board planner.
-    units.sort_by_key(|u| (snapshot.unit_cost(u), snapshot.unit_name(u)));
-    chip_row().children(units.into_iter().map(|unit| {
-        let items = comp.carries.iter().find(|c| &c.unit == unit).map(|c| c.items.clone()).unwrap_or_default();
-        v_flex()
-            .flex_none()
-            .items_center()
-            .gap(px(2.))
-            .child(unit_chip(snapshot, unit, None, false, cx))
-            .child(h_flex().h(px(15.)).gap(px(1.)).children(items.iter().map(|i| game_icon(snapshot, IconKind::Item, i, 15., cx))))
-    }))
-}
-
-/// Like `comp_board`, but with a ★★★ line above the units the comp plays at 3★ (every cell keeps
-/// the line's height so portraits stay aligned across the wrapped rows).
-#[allow(dead_code)] // the comps page now draws its own row board (`comps/comp_row_units.rs`)
-pub fn comp_board_starred(snapshot: &MetaSnapshot, comp: &tft_core::meta_snapshot::MetaComp, cx: &App) -> Div {
-    starred_board(snapshot, comp, None, cx)
-}
-
-#[allow(dead_code)]
-fn starred_board(snapshot: &MetaSnapshot, comp: &tft_core::meta_snapshot::MetaComp, links: Option<&str>, cx: &App) -> Div {
-    let mut units: Vec<&String> = comp.units.iter().collect();
-    units.sort_by_key(|u| (snapshot.unit_cost(u), snapshot.unit_name(u)));
-    chip_row().children(units.into_iter().map(|unit| {
-        let items = comp.carries.iter().find(|c| &c.unit == unit).map(|c| c.items.clone()).unwrap_or_default();
-        let stars = if comp.three_star.contains(unit) { "★★★" } else { "" };
-        let chip = match links {
-            Some(scope) => link(format!("{scope}-board-unit-{unit}"), NavTarget::Unit(unit.clone()), unit_chip(snapshot, unit, None, false, cx)).into_any_element(),
-            None => hover_card(format!("brd-unit-{unit}"), IconKind::Champion, unit, unit_chip(snapshot, unit, None, false, cx)).into_any_element(),
-        };
-        let icons = h_flex().h(px(15.)).gap(px(1.)).children(items.iter().enumerate().map(|(i, item)| {
-            let icon = game_icon(snapshot, IconKind::Item, item, 15., cx);
-            match links {
-                Some(scope) => link_with_tip(
-                    format!("{scope}-board-item-{unit}-{i}"),
-                    NavTarget::Item(item.clone()),
-                    icon,
-                    format!("{} · Xem chi tiết", snapshot.item_name(item)),
-                )
-                .into_any_element(),
-                None => game_icon_card(snapshot, IconKind::Item, item, 15., &format!("brd-{unit}-{i}"), cx).into_any_element(),
-            }
-        }));
-        v_flex()
-            .flex_none()
-            .items_center()
-            .gap(px(2.))
-            .child(div().h(px(10.)).text_size(px(9.)).line_height(px(10.)).text_color(rgb(0xf5c542)).child(stars))
-            .child(chip)
-            .child(icons)
-    }))
 }
 
 /// Colour of a comp tier letter (S red … C green).

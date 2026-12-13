@@ -1,15 +1,14 @@
 //! The owner's own LLM provider for the AI chat, OpenAI-compatible (`POST {base_url}/chat/completions`):
 //! OpenAI, OpenRouter, DeepSeek, Groq, a local Ollama / LM Studio, ... Entered in Cài đặt › Trợ lý AI
-//! and kept in `%APPDATA%\TftCoaching\llm-settings.json` (plain JSON in the user's own profile
-//! folder, never sent anywhere except to that provider). `TFT_LLM_API_KEY` overrides the stored key.
+//! and kept in `%APPDATA%\TftCoaching\llm-settings.json` (JSON in the user's own profile folder,
+//! the key encrypted for the Windows user, see `llm_provider_settings_file`; never sent anywhere
+//! except to that provider). `TFT_LLM_API_KEY` overrides the stored key.
 
-use crate::meta_cache_store::{cache_dir, write_file_atomic};
-use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
+pub use crate::llm_provider_settings_file::{load_llm_settings, save_llm_settings};
 
-/// `Debug` is written by hand so the key can never end up in a log line.
-#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+/// `Debug` is written by hand so the key can never end up in a log line. Not serializable on
+/// purpose: only `llm_provider_settings_file` decides how the key reaches the disk.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct LlmSettings {
     /// API root up to the version, e.g. `https://api.openai.com/v1` or `http://localhost:11434/v1`.
     pub base_url: String,
@@ -101,29 +100,6 @@ impl LlmSettings {
 fn plain_endpoint(raw: &str) -> String {
     let base = raw.trim_end_matches('/');
     if base.ends_with("/chat/completions") { base.to_string() } else { format!("{base}/chat/completions") }
-}
-
-fn settings_file() -> std::path::PathBuf {
-    cache_dir().join("llm-settings.json")
-}
-
-/// Saved settings, or empty ones when missing/corrupt.
-pub fn load_llm_settings() -> LlmSettings {
-    std::fs::read(settings_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-}
-
-pub fn save_llm_settings(settings: &LlmSettings) -> Result<()> {
-    let dir = cache_dir();
-    std::fs::create_dir_all(&dir).with_context(|| format!("không tạo được {}", dir.display()))?;
-    let trimmed = LlmSettings {
-        base_url: settings.base_url.trim().into(),
-        model: settings.model.trim().into(),
-        api_key: settings.api_key.trim().into(),
-        owner_riot_id: settings.owner_riot_id.trim().into(),
-        owner_region: settings.owner_region.trim().to_uppercase(),
-    };
-    // Temp file + rename: a crash mid-write must not corrupt the file (that would drop the key too).
-    write_file_atomic(&settings_file(), &serde_json::to_vec_pretty(&trimmed)?).context("không ghi được llm-settings.json")
 }
 
 #[cfg(test)]

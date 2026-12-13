@@ -13,6 +13,13 @@ node_modules/
 /plans/
 /.claude/
 
+# Secrets must never be committed (defensive: none of these belong in the repo)
+.env*
+llm-settings.json
+*.pfx
+*.pem
+*.key
+
 # OS / editor
 Thumbs.db
 .DS_Store

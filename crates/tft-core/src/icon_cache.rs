@@ -2,6 +2,7 @@
 //! `%APPDATA%\TftCoaching\icons\<kind>\<file>.png` (64px PNG) and rendered from disk, so the
 //! UI never waits on the network. Missing icons are fetched in the background in parallel.
 
+use crate::http_body_limit::{MAX_PICTURE_BYTES, read_body_capped};
 use crate::meta_cache_store::{cache_dir, write_file_atomic};
 use crate::meta_snapshot::MetaSnapshot;
 use std::collections::{HashMap, HashSet};
@@ -168,7 +169,7 @@ fn fetch_one(client: &reqwest::blocking::Client, kind: IconKind, stem: &str) -> 
     if let Some(done) = classify_status(response.status()) {
         return done;
     }
-    let Ok(bytes) = response.bytes() else { return Fetch::Failed };
+    let Ok(bytes) = read_body_capped(response, MAX_PICTURE_BYTES) else { return Fetch::Failed };
     // Only keep real PNGs; a text/HTML 200 (proxy, WAF) is transient, not "missing".
     if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         return Fetch::Failed;

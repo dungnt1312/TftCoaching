@@ -13,6 +13,9 @@ use tft_core::text_search::normalize;
 const MAX_SUGGESTIONS: usize = 6;
 /// Shortest typed name that triggers a live MetaTFT name search.
 pub(crate) const MIN_SUGGEST_CHARS: usize = 3;
+/// Longest typed text still sent to the name search. A Riot game name has at most 16 characters;
+/// anything much longer is a mis-paste (maybe a password or key) and must not leave the machine.
+const MAX_SUGGEST_CHARS: usize = 40;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum EntryKind {
@@ -43,10 +46,11 @@ pub(crate) struct SuggestState {
     pub seq: u64,
 }
 
-/// Name worth a live search: ≥ `MIN_SUGGEST_CHARS` chars and no `#tag` yet. Returns the name.
+/// Name worth a live search: `MIN_SUGGEST_CHARS`..=`MAX_SUGGEST_CHARS` chars and no `#tag` yet.
+/// Returns the name.
 pub(crate) fn suggest_query(typed: &str) -> Option<String> {
     let typed = typed.trim();
-    (typed.chars().count() >= MIN_SUGGEST_CHARS && !typed.contains('#')).then(|| typed.to_string())
+    ((MIN_SUGGEST_CHARS..=MAX_SUGGEST_CHARS).contains(&typed.chars().count()) && !typed.contains('#')).then(|| typed.to_string())
 }
 
 /// Cache key of a typed name: trimmed + lower-cased only. Accents and punctuation stay, because the
@@ -169,6 +173,20 @@ mod tests {
         assert_eq!(suggest_query(" Abc "), Some("Abc".into()));
         assert_eq!(suggest_query("ab"), None);
         assert_eq!(suggest_query("Abc#VN2"), None);
+    }
+
+    #[test]
+    fn a_long_paste_is_never_sent_to_the_name_search() {
+        assert!(suggest_query(&"a".repeat(MAX_SUGGEST_CHARS)).is_some());
+        assert_eq!(suggest_query(&"a".repeat(MAX_SUGGEST_CHARS + 1)), None);
+        assert_eq!(suggest_query("sk-proj-0123456789abcdefghijklmnopqrstuvwxyz0123456789"), None);
+    }
+
+    #[test]
+    fn only_the_listed_suggestions_are_kept_so_only_their_icons_are_fetched() {
+        let hits: Vec<PlayerHit> = (0..20).map(|i| hit("VN2", &format!("Zed {i}#VN2"), "")).collect();
+        let entries = build_entries(None, &[], &[], &[], &hits, "zed");
+        assert_eq!(entries.iter().filter(|e| e.kind == EntryKind::Suggestion).count(), MAX_SUGGESTIONS);
     }
 
     #[test]

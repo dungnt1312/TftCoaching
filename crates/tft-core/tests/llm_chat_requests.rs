@@ -285,6 +285,34 @@ fn board_and_stats_tools_read_the_snapshot() {
     assert!(shift["in_patch_rising"].is_array());
 }
 
+/// A key pasted into the Base URL (`user:pass@`, `?key=`) must not show up in any chat error.
+#[test]
+fn chat_errors_never_show_the_base_url_path_query_or_credentials() {
+    let body = json!({"model": "m", "messages": []});
+    let check = |base_url: String, what: &str| {
+        let settings = LlmSettings { base_url, model: "m".into(), ..Default::default() };
+        let err = format!("{:#}", tft_core::llm_chat_protocol::post_chat(&settings, &body).unwrap_err());
+        assert!(!err.contains("pass-secret") && !err.contains("sk-in-query") && !err.contains("/v1"), "{what}: {err}");
+        err
+    };
+    // Nothing listens on port 9: connection error.
+    let refused = check("http://user:pass-secret@127.0.0.1:9/v1?key=sk-in-query".into(), "connect");
+    assert!(refused.contains("http://127.0.0.1:9"), "{refused}");
+
+    // A server that answers with something that is not JSON, then with an HTTP error.
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    std::thread::spawn(move || {
+        for (i, request) in server.incoming_requests().enumerate() {
+            let response = if i == 0 { tiny_http::Response::from_string("<html>") } else { tiny_http::Response::from_string(r#"{"error":{"message":"bad model"}}"#).with_status_code(400) };
+            let _ = request.respond(response);
+        }
+    });
+    let base = format!("http://user:pass-secret@127.0.0.1:{port}/v1?key=sk-in-query");
+    check(base.clone(), "not json");
+    assert!(check(base, "http error").contains("bad model"));
+}
+
 #[test]
 fn a_cancelled_turn_sends_nothing() {
     let settings = LlmSettings { base_url: "http://127.0.0.1:9/v1".into(), model: "m".into(), ..Default::default() };

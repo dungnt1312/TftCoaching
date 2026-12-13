@@ -451,8 +451,9 @@ hình" loads the board + emblems into the builder. Dev: `TFT_SMEECH_PINS=Lucian,
 ## AI chat panel (`llm_chat_*`, `player_search`, `chat_image_encoding`, `tft-app/src/chat_sidebar/`)
 
 - Right panel beside any page (Ctrl+L / header ✦ button, open state in `ui_prefs.chat_open`).
-  Owner's own OpenAI-compatible provider (`llm-settings.json`: `base_url`, `model`, `api_key`,
-  `owner_riot_id`; `TFT_LLM_API_KEY` overrides the key; key only over https or to localhost).
+  Owner's own OpenAI-compatible provider (`llm-settings.json`: `base_url`, `model`, `api_key_protected`,
+  `owner_riot_id`; the key is DPAPI-encrypted for the Windows user, an older plain `api_key` is
+  migrated on first load; `TFT_LLM_API_KEY` overrides the key; key only over https or to localhost).
   The model must support `tools`; images need a vision model.
 - Agent harness. One turn (`llm_chat_agent_loop::run_chat_turn`, background thread): system
   prompt (`llm_chat_tools::ChatTools`) + history + tool schemas → `POST {base}/chat/completions`;

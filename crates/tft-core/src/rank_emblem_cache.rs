@@ -5,6 +5,7 @@
 //! background `download_emblems` has saved the file. Tiers the server does not have are remembered
 //! for a week (negative cache).
 
+use crate::http_body_limit::{MAX_PICTURE_BYTES, read_body_capped};
 use crate::meta_cache_store::cache_dir;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -194,7 +195,7 @@ fn fetch_one(client: &reqwest::blocking::Client, size: EmblemSize, tier: &str) -
     if !status.is_success() {
         return Fetch::Failed;
     }
-    let Ok(bytes) = response.bytes() else { return Fetch::Failed };
+    let Ok(bytes) = read_body_capped(response, MAX_PICTURE_BYTES) else { return Fetch::Failed };
     // Only keep real PNGs (some errors come back as text).
     if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         return Fetch::Failed;
