@@ -49,6 +49,8 @@ pub struct AugmentsScreen {
     pub(crate) clear_search: bool,
     /// Focused while the detail modal is open, so Esc reaches this page wherever focus was.
     pub(crate) modal_focus: FocusHandle,
+    /// The augment `modal_focus` was last given the keyboard for (once per opening).
+    pub(crate) modal_focused_for: Option<String>,
     _subscription: Subscription,
 }
 
@@ -75,6 +77,7 @@ impl AugmentsScreen {
             page_width: Rc::new(std::cell::Cell::new(0.)),
             clear_search: false,
             modal_focus: cx.focus_handle(),
+            modal_focused_for: None,
             _subscription: subscription,
         }
     }

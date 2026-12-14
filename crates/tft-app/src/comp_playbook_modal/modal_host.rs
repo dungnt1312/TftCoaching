@@ -1,9 +1,7 @@
-//! `AppRoot` side of the playbook modal: opening / closing it, the scrim (below the header, so the
-//! window buttons stay usable), focus hand-over and the `TFT_OPEN_COMP` dev aid.
+//! `AppRoot` side of the playbook modal: opening / closing it, the scrim, focus hand-over and the `TFT_OPEN_COMP` dev aid.
 
 use super::{CompPlaybookModal, PlaybookEvent};
 use crate::app_root::AppRoot;
-use crate::design_tokens::{HEADER_H, tokens};
 use gpui_kit::*;
 
 /// The modal entity plus the subscription to its Close / OpenOnPage events.
@@ -66,20 +64,8 @@ impl AppRoot {
         if !self.playbook_open(cx) {
             return None;
         }
-        let tk = tokens(cx);
         Some(
-            div()
-                .id("playbook-scrim")
-                .absolute()
-                .top(px(HEADER_H))
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(tk.scrim)
-                .occlude()
+            crate::ui::ui_modal::modal_layer("playbook-scrim", cx)
                 .on_click(cx.listener(|root, _, window, cx| root.close_playbook(true, window, cx)))
                 .child(self.playbook.modal.clone())
                 .into_any_element(),

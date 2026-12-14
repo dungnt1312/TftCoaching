@@ -36,9 +36,9 @@ impl ChatSidebar {
                     .items_center()
                     .justify_center()
                     .rounded_full()
-                    .bg(tk.fb_blue.opacity(0.16))
-                    .text_color(tk.accent_text)
-                    .child(button_icon("sparkles", 24.)),
+                    .bg(tk.fill_secondary)
+                    .text_color(tk.text_secondary)
+                    .child(button_icon("chat", 24.)),
             )
             .child(div().text_size(px(text_size::headline())).font_weight(FontWeight::SEMIBOLD).text_center().child("Chưa cấu hình AI"))
             .child(
@@ -52,7 +52,7 @@ impl ChatSidebar {
             )
             .child(
                 ui_button("chat-open-settings", ButtonVariant::Primary, ButtonSize::Md, false, false, cx)
-                    .child(button_icon("settings", 14.))
+                    .child(button_icon("settings", 15.))
                     .child("Cấu hình AI")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(OpenAiSettings))),
             )

@@ -8,7 +8,7 @@ use super::comp_row_units::{board_width, row_board};
 use super::detail_widgets::{pill, trend_arrow};
 use super::hub_row_parts::lock_badge;
 use crate::comp_view_parts::{tier_badge, tier_color};
-use crate::design_tokens::{radius, tokens};
+use crate::design_tokens::tokens;
 use crate::format_helpers::{avg_place, pct};
 use crate::screens::comps_screen::CompsScreen;
 use gpui_kit::component::{h_flex, v_flex};
@@ -51,7 +51,7 @@ impl CompsScreen {
             .when(!compact, |d| d.flex_none().w(px(TITLE_W + 42.)))
             .items_center()
             .gap(px(10.))
-            .child(tier_badge(comp.tier, 32.))
+            .child(tier_badge(comp.tier, 32., cx))
             .child(
                 v_flex()
                     .flex_1()
@@ -141,8 +141,9 @@ impl CompsScreen {
         v_flex()
             .flex_none()
             .overflow_hidden()
-            .rounded(px(radius::LG))
+            // Square, and no left border: the tier bar is the left edge.
             .border_1()
+            .border_l_0()
             .border_color(if selected { tk.accent_text } else { tk.border })
             .bg(tk.surface)
             .child(header)

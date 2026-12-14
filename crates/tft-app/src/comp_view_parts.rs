@@ -53,14 +53,14 @@ pub fn unit_chip(snapshot: &MetaSnapshot, unit: &str, star: Option<u8>, dim: boo
         )
 }
 
-/// Item icon + name; ownership colours the border and adds a mark (✓ owned, ⚒ craftable).
+/// Item icon + name; ownership colours the border and adds an icon (check = owned, hammer = craftable).
 pub fn item_chip(snapshot: &MetaSnapshot, item: &str, ownership: Option<ItemOwnership>, cx: &App) -> Div {
     let tk = tokens(cx);
     let (mark, color, border) = match ownership {
-        Some(ItemOwnership::Owned) => ("✓ ", tk.success, tk.success),
-        Some(ItemOwnership::Craftable) => ("⚒ ", tk.accent_text, tk.accent_text),
-        Some(ItemOwnership::Missing) => ("", tk.text_secondary, tk.border),
-        None => ("", tk.text, tk.border),
+        Some(ItemOwnership::Owned) => (Some("check"), tk.success, tk.success),
+        Some(ItemOwnership::Craftable) => (Some("hammer"), tk.accent_text, tk.accent_text),
+        Some(ItemOwnership::Missing) => (None, tk.text_secondary, tk.border),
+        None => (None, tk.text, tk.border),
     };
     h_flex()
         .flex_none()
@@ -75,7 +75,8 @@ pub fn item_chip(snapshot: &MetaSnapshot, item: &str, ownership: Option<ItemOwne
         .text_size(px(text_size::caption()))
         .text_color(color)
         .child(game_icon(snapshot, IconKind::Item, item, 22., cx))
-        .child(format!("{mark}{}", snapshot.item_name(item)))
+        .children(mark.map(|name| crate::ui::ui_button::button_icon(name, 12.)))
+        .child(snapshot.item_name(item))
 }
 
 /// "Top 4 55% · Nhất 15% · Hạng TB 4.21 · 192k trận".
@@ -126,19 +127,8 @@ pub fn tier_color(tier: tft_core::meta_snapshot::CompTier) -> Hsla {
 }
 
 /// Square tier letter badge.
-pub fn tier_badge(tier: tft_core::meta_snapshot::CompTier, size: f32) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(size))
-        .rounded(px(radius::MD))
-        .bg(tier_color(tier))
-        .text_color(rgb(0x1a1a1a))
-        .text_size(px(size * 0.55))
-        .font_weight(FontWeight::BOLD)
-        .child(tier.letter())
+pub fn tier_badge(tier: tft_core::meta_snapshot::CompTier, size: f32, cx: &App) -> Div {
+    crate::ui::ui_badges::ui_mark(tier.letter(), tier_color(tier), size, size, size * 0.55, cx)
 }
 
 /// Units of a trait tier (`tier` is 1-based into the breakpoints): "2", "4", "6"…

@@ -18,7 +18,7 @@ use std::rc::Rc;
 use tft_core::meta_snapshot::{CompTier, ItemKind, MetaComp, MetaSnapshot};
 use tft_core::text_search::{SearchKey, normalize};
 
-const CARD_W: f32 = 620.;
+pub const CARD_W: f32 = 620.;
 const CARD_MAX_H: f32 = 520.;
 const LIST_MAX_H: f32 = 430.;
 const ROW_H: f32 = 44.;
@@ -63,6 +63,8 @@ impl Group {
 
 enum EntryIcon {
     Game(IconKind, String),
+    /// Page art, the same picture as in the sidebar.
+    Art(&'static str),
     Glyph(&'static str),
 }
 
@@ -98,25 +100,6 @@ pub struct CommandPalette {
     _subscription: Subscription,
 }
 
-fn page_glyph(page: Page) -> &'static str {
-    match page {
-        Page::Comps => "layers",
-        Page::Units => "users",
-        Page::Items => "assortment",
-        Page::Augments => "sparkles",
-        Page::Traits => "chart",
-        Page::Recipes => "columns",
-        Page::Player => "user",
-        Page::Starter => "gift",
-        Page::MetaShift => "activity",
-        Page::Tools => "key",
-        Page::Explorer => "search",
-        Page::Leaderboard => "list",
-        Page::SmeechUnlock => "lock",
-        Page::Live => "activity",
-    }
-}
-
 fn rarity_label(rarity: &str) -> String {
     match rarity {
         "Silver" => "Lõi Bạc".into(),
@@ -140,7 +123,7 @@ fn build_index(s: &MetaSnapshot) -> Vec<Entry> {
         out.push(Entry {
             group: Group::Page,
             target: NavTarget::Page(page),
-            icon: EntryIcon::Glyph(page_glyph(page)),
+            icon: page.tft_art().map_or(EntryIcon::Glyph(page.icon_name()), EntryIcon::Art),
             title: page.label().into(),
             subtitle: "Mở trang".into(),
             name_key: key.clone(),
@@ -350,6 +333,7 @@ impl CommandPalette {
         let entry = &self.entries[self.results[pos]];
         let icon = match &entry.icon {
             EntryIcon::Game(kind, id) => game_icon(&self.snapshot, *kind, id, 30., cx),
+            EntryIcon::Art(path) => div().flex_none().size(px(30.)).p(px(3.)).child(img(*path).size_full().object_fit(ObjectFit::Contain)),
             EntryIcon::Glyph(name) => div()
                 .flex()
                 .flex_none()
@@ -382,14 +366,14 @@ impl CommandPalette {
                     .child(div().truncate().text_size(px(text_size::micro())).text_color(tk.text_secondary).child(entry.subtitle.clone())),
             )
             .when_some(entry.comp_meta, |d, (tier, trend)| {
-                let trend = trend.filter(|t| t.abs() >= TREND_EPSILON).map(|t| if t < 0. { ("▲", tk.success) } else { ("▼", tk.danger) });
+                let trend = trend.filter(|t| t.abs() >= TREND_EPSILON).map(|t| if t < 0. { ("chevron-up", tk.success) } else { ("chevron-down", tk.danger) });
                 d.child(
                     h_flex()
                         .flex_none()
                         .items_center()
                         .gap(px(4.))
-                        .child(tier_badge(tier, 20.))
-                        .when_some(trend, |d, (glyph, color)| d.child(div().text_size(px(text_size::caption())).text_color(color).child(glyph))),
+                        .child(tier_badge(tier, 20., cx))
+                        .when_some(trend, |d, (glyph, color)| d.child(div().text_color(color).child(Icon::from(AppIcon(glyph)).size(px(13.))))),
                 )
             })
             .child(div().flex_none().w(px(58.)).text_right().text_size(px(text_size::micro())).text_color(tk.text_tertiary).child(entry.group.label()))
@@ -430,13 +414,14 @@ impl Render for CommandPalette {
             .collect();
         let empty = self.results.is_empty();
         v_flex()
-            .w(px(CARD_W))
+            .w_full()
             .max_h(px(CARD_MAX_H))
             .overflow_hidden()
             .rounded(px(radius::LG))
             .border_1()
-            .border_color(tk.border)
+            .border_color(tk.border_strong)
             .bg(tk.surface_raised)
+            .shadow_lg()
             // Capture phase + stop_propagation: Up/Down/Esc never reach the input's own cursor / escape actions.
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 let k = &ev.keystroke;

@@ -117,6 +117,11 @@ pub trait SortableTables: Sized + 'static {
     fn table_sort_changed(&mut self) {}
 }
 
+/// Direction mark after the sorted column's caption.
+pub fn sort_arrow(ascending: bool) -> gpui_kit::component::Icon {
+    crate::ui::ui_button::button_icon(if ascending { "chevron-up" } else { "chevron-down" }, 11.)
+}
+
 /// Clickable column caption with the direction arrow. The caller sets width and alignment; text
 /// size and weight are inherited from the header row.
 pub fn sort_head<V: SortableTables>(view: &V, table: &'static str, col: SortCol, label: &str, cx: &Context<V>) -> Stateful<Div> {
@@ -136,7 +141,7 @@ pub fn sort_head<V: SortableTables>(view: &V, table: &'static str, col: SortCol,
             cx.notify();
         }))
         .child(label.to_string())
-        .when_some(active, |d, asc| d.child(div().text_size(px(8.)).child(if asc { "▲" } else { "▼" })))
+        .when_some(active, |d, asc| d.child(sort_arrow(asc)))
 }
 
 /// Small caption row of a table: `name` over the flexible first column, then right-aligned columns

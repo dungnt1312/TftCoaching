@@ -65,6 +65,25 @@ impl AppScreens {
         }
     }
 
+    /// The modal the page itself has open (a match, an augment), mounted by the root like its own.
+    /// `keep_focus`: take the keyboard back when it got lost to the page below.
+    pub fn render_page_modal<T>(&self, page: Page, keep_focus: bool, window: &mut Window, cx: &mut Context<T>) -> Option<AnyElement> {
+        match page {
+            Page::Player => self.player.update(cx, |v, cx| v.render_page_modal(keep_focus, window, cx)),
+            Page::Augments => self.augments.update(cx, |v, cx| v.render_page_modal(keep_focus, window, cx)),
+            _ => None,
+        }
+    }
+
+    /// Closes the page's own modal; true when one was open.
+    pub fn close_page_modal<T>(&self, page: Page, window: &mut Window, cx: &mut Context<T>) -> bool {
+        match page {
+            Page::Player => self.player.update(cx, |v, cx| v.close_match(window, cx)),
+            Page::Augments => self.augments.update(cx, |v, cx| v.close_detail(window, cx)),
+            _ => false,
+        }
+    }
+
     pub fn install<T>(&self, snapshot: &Rc<MetaSnapshot>, cx: &mut Context<T>) {
         let s = snapshot;
         self.comps.update(cx, |v, cx| v.set_snapshot(s.clone(), cx));

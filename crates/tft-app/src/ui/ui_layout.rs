@@ -54,23 +54,22 @@ pub fn section_title(title: impl Into<SharedString>, note: Option<SharedString>,
 }
 
 /// One tab of a MetaTFT-style underline tab strip (put several in an `h_flex` with a 1px bottom
-/// border): the active tab is bold with an accent underline, the rest muted. Add `.on_click`.
+/// border): plain text, the active one brighter with an accent line exactly as wide as its label. The
+/// first label starts at the strip's left edge; the gap after a label belongs to its click area.
+/// Add `.on_click`.
 pub fn underline_tab(id: impl Into<ElementId>, label: impl Into<SharedString>, active: bool, cx: &App) -> Stateful<Div> {
     let tk = tokens(cx);
     div()
         .id(id)
         .flex_none()
-        .px(px(16.))
-        .py(px(9.))
-        .border_b_2()
-        .border_color(if active { tk.accent_text } else { transparent_black() })
+        .pr(px(22.))
         .whitespace_nowrap()
         .text_size(px(text_size::body()))
-        .font_weight(if active { FontWeight::BOLD } else { FontWeight::NORMAL })
+        .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
         .text_color(if active { tk.text } else { tk.text_secondary })
         .cursor_pointer()
         .hover(|s| s.text_color(tk.text))
-        .child(label.into())
+        .child(div().py(px(8.)).border_b_2().border_color(if active { tk.accent_text } else { transparent_black() }).child(label.into()))
 }
 
 /// Row holding `underline_tab`s: the strip's bottom line; trailing controls go on the right.

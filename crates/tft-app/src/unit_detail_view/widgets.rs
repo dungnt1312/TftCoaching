@@ -30,20 +30,8 @@ pub(crate) fn muted(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 /// S / A / B / C / D square.
-pub(crate) fn letter_badge(letter: char) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .w(px(24.))
-        .h(px(22.))
-        .rounded(px(radius::MD))
-        .bg(grade_color(letter))
-        .text_color(rgb(0x1a1a1a))
-        .text_size(px(text_size::caption()))
-        .font_weight(FontWeight::BOLD)
-        .child(letter.to_string())
+pub(crate) fn letter_badge(letter: char, cx: &App) -> Div {
+    crate::ui::ui_badges::ui_grade_mark(letter.to_string(), grade_color(letter), cx)
 }
 
 /// "+0.09" / "-0.15" (two decimals, always signed).

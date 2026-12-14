@@ -160,7 +160,7 @@ impl Page {
             Page::Player => "clock",
             Page::Starter => "gift",
             Page::MetaShift => "activity",
-            Page::Tools => "key",
+            Page::Tools => "calculator",
             Page::Explorer => "search",
             Page::Leaderboard => "list",
             Page::SmeechUnlock => "lock",

@@ -1,4 +1,4 @@
-//! Recommended augments of a comp (MetaTFT's pro tier list, web data only): the narrow "Nâng Cấp"
+//! Recommended augments of a comp (MetaTFT's pro tier list, web data only): the narrow "Lõi"
 //! column of the first detail tab, the table of the "Lõi & Ghi chú pro" tab and the chip row of the
 //! playbook modal. MetaTFT gives a tier (★ featured, S..D) per augment, not placement numbers.
 
@@ -12,7 +12,7 @@ use tft_core::meta_snapshot::MetaSnapshot;
 
 /// Augments in the narrow column (MetaTFT shows about four).
 pub const COLUMN_AUGMENTS: usize = 4;
-pub const COLUMN_W: f32 = 70.;
+pub const COLUMN_W: f32 = 76.;
 const COLUMN_ICON: f32 = 38.;
 const TABLE_ICON: f32 = 34.;
 const DESC_LINES: usize = 2;
@@ -32,7 +32,7 @@ fn tier_tag(tier: &str) -> Div {
     div().flex_none().font_weight(FontWeight::BOLD).text_size(px(text_size::caption())).text_color(tier_color(tier)).child(tier.to_string())
 }
 
-/// "Nâng Cấp" column: the top augments stacked vertically, tier tag under each icon.
+/// "Lõi" column: the top augments stacked vertically, tier tag under each icon.
 pub fn augment_column(snapshot: &MetaSnapshot, augments: &[CompAugment], cx: &App) -> Option<Div> {
     if augments.is_empty() {
         return None;
@@ -43,11 +43,11 @@ pub fn augment_column(snapshot: &MetaSnapshot, augments: &[CompAugment], cx: &Ap
             .flex_none()
             .w(px(COLUMN_W))
             .items_center()
-            .gap(px(8.))
-            .pl(px(10.))
+            .gap(px(12.))
+            .pl(px(14.))
             .border_l_1()
             .border_color(tk.border)
-            .child(div().whitespace_nowrap().text_size(px(text_size::body())).font_weight(FontWeight::SEMIBOLD).text_color(tk.text_secondary).child("Nâng Cấp"))
+            .child(div().whitespace_nowrap().text_size(px(text_size::headline())).font_weight(FontWeight::SEMIBOLD).text_color(tk.text).child("Lõi"))
             .children(augments.iter().take(COLUMN_AUGMENTS).enumerate().map(|(i, a)| {
                 v_flex().flex_none().items_center().gap(px(1.)).child(game_icon_card(snapshot, IconKind::Augment, &a.id, COLUMN_ICON, &format!("augcol{i}"), cx)).child(tier_tag(&a.tier))
             })),

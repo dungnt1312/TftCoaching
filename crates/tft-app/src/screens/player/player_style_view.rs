@@ -3,6 +3,7 @@
 
 use crate::design_tokens::{text_size, tokens};
 use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use tft_core::player_style_tags::{PlayStyle, PlayerStyle, TagTone};
 
@@ -18,11 +19,6 @@ fn tone_color(tone: TagTone, cx: &App) -> Hsla {
     }
 }
 
-fn faded(mut color: Hsla, alpha: f32) -> Hsla {
-    color.a = alpha;
-    color
-}
-
 /// Wrapping row of coloured pills; a hint when there is nothing to say yet.
 pub(crate) fn render_style_tags(style: &PlayerStyle, cx: &App) -> Div {
     let tk = tokens(cx);
@@ -31,18 +27,18 @@ pub(crate) fn render_style_tags(style: &PlayerStyle, cx: &App) -> Div {
     }
     h_flex().flex_wrap().gap(px(6.)).children(style.tags.iter().map(|tag| {
         let color = tone_color(tag.tone, cx);
-        let text = if tag.tone == TagTone::Fire { format!("🔥 {}", tag.text) } else { tag.text.clone() };
-        div()
+        h_flex()
+            .items_center()
+            .gap(px(4.))
             .px(px(10.))
             .py(px(3.))
             .rounded(px(999.))
-            .border_1()
-            .border_color(faded(color, 0.55))
-            .bg(faded(color, 0.14))
+            .bg(tk.fill_secondary)
             .text_color(color)
             .text_size(px(text_size::caption()))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(text)
+            .when(tag.tone == TagTone::Fire, |d| d.child(crate::ui::ui_button::button_icon("flame", 12.)))
+            .child(tag.text.clone())
     }))
 }
 
@@ -55,6 +51,8 @@ fn slider_row(left: &str, right: &str, position: f32, cx: &App) -> Div {
         .h(px(DOT_PX))
         .w_full()
         .child(div().absolute().top(px(DOT_PX / 2. - 1.5)).w_full().h(px(3.)).rounded(px(2.)).bg(tk.fill_pressed))
+        // Centre tick: the dot reads as a lean to one side of neutral.
+        .child(div().absolute().left(relative(0.5)).top(px(1.)).w(px(1.)).h(px(DOT_PX - 2.)).bg(tk.text_tertiary))
         .child(div().absolute().left(relative(position.clamp(0., 1.))).ml(px(-DOT_PX / 2.)).size(px(DOT_PX)).rounded(px(DOT_PX)).bg(tk.fb_blue));
     v_flex().gap(px(3.)).child(h_flex().justify_between().child(label(left)).child(label(right))).child(track)
 }

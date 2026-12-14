@@ -12,7 +12,7 @@ pub(crate) mod modal_widgets;
 mod entity_modal_view;
 
 use gpui_kit::component::scroll::ScrollableElement as _;
-use crate::design_tokens::{radius, tokens};
+use crate::ui::ui_modal::{MODAL_PAD_X, ModalSize, modal_panel};
 use crate::pinned_comps_state::PinnedComps;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
@@ -23,10 +23,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use tft_core::comp_details::CompDetails;
 use tft_core::meta_snapshot::MetaSnapshot;
-
-/// Panel width cap and the share of the window it may take.
-const PANEL_MAX_W: f32 = 1120.;
-const PANEL_W_SHARE: f32 = 0.94;
 
 pub enum PlaybookEvent {
     Close,
@@ -303,11 +299,9 @@ impl CompPlaybookModal {
 }
 
 impl Render for CompPlaybookModal {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tk = tokens(cx);
-        let panel_w = (f32::from(window.viewport_size().width) * PANEL_W_SHARE).min(PANEL_MAX_W);
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let (Some(snapshot), Some((kind, entity_id))) = (self.snapshot.clone(), self.entity.clone()) {
-            return self.render_entity(&snapshot, kind, &entity_id, panel_w, cx).into_any_element();
+            return self.render_entity(&snapshot, kind, &entity_id, cx).into_any_element();
         }
         let (Some(snapshot), Some(id)) = (self.snapshot.clone(), self.comp_id.clone()) else { return div().into_any_element() };
         let Some(comp) = snapshot.comps.iter().find(|c| c.id == id) else { return div().into_any_element() };
@@ -318,25 +312,11 @@ impl Render for CompPlaybookModal {
             .flex_1()
             .min_h_0()
             .overflow_y_scrollbar()
-            .px(px(20.))
+            .px(px(MODAL_PAD_X))
             .py(px(14.))
             .children(view);
-        v_flex()
-            .id("playbook-panel")
+        modal_panel("playbook-panel", ModalSize::Large, cx)
             .track_focus(&self.focus)
-            .w(px(panel_w))
-            .h(relative(0.92))
-            .overflow_hidden()
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(tk.border_strong)
-            .bg(tk.surface_raised)
-            .text_color(tk.text)
-            .shadow_lg()
-            // A press inside the panel must not count as a scrim click when released outside.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            // Clicks inside the panel must not reach the scrim (which closes the modal).
-            .on_click(|_, _, cx| cx.stop_propagation())
             .child(self.render_header(&snapshot, comp, cx))
             .child(body)
             .into_any_element()

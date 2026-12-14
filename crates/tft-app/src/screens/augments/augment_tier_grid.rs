@@ -84,8 +84,8 @@ impl AugmentsScreen {
                         .gap(px(8.))
                         .items_center()
                         .rounded(px(radius::MD))
-                        .bg(row.color)
-                        .text_color(rgb(0x1a1a1a))
+                        .bg(tk.fill_secondary)
+                        .text_color(row.color)
                         .child(div().text_size(px(text_size::headline())).font_weight(FontWeight::BOLD).child(row.label.clone()))
                         .child(div().text_size(px(text_size::micro())).opacity(0.75).child(format!("{} lõi", row.ids.len()))),
                 )
@@ -105,8 +105,8 @@ impl AugmentsScreen {
                     .justify_center()
                     .text_center()
                     .rounded(px(radius::LG))
-                    .bg(row.color)
-                    .text_color(rgb(0x1a1a1a))
+                    .bg(tk.fill_secondary)
+                    .text_color(row.color)
                     .text_size(px(font))
                     .font_weight(FontWeight::BOLD)
                     .child(row.label.clone()),
@@ -182,24 +182,12 @@ impl Render for AugmentsScreen {
         let rows: Vec<Div> = self.rows.iter().map(|r| self.row(&s, r, narrow, cx)).collect();
         let empty = rows.is_empty();
         let raw_query = self.search.read(cx).value();
-        let modal = self.render_detail_modal(&s, cx);
-        // Keyboard into the modal: Esc then closes it even if the tile click dropped focus.
-        if modal.is_some() && !self.modal_focus.contains_focused(window, cx) {
-            window.focus(&self.modal_focus, cx);
-        }
         h_flex()
             .relative()
             .size_full()
             .min_h_0()
             .items_start()
             .gap(px(14.))
-            // Esc closes the open augment (focus sits in the modal while it is shown).
-            .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                if ev.keystroke.key == "escape" && this.selected.is_some() {
-                    this.close_detail(window, cx);
-                    cx.stop_propagation();
-                }
-            }))
             .child(
                 v_flex()
                     .flex_1()
@@ -242,7 +230,6 @@ impl Render for AugmentsScreen {
                 .absolute()
                 .size_full(),
             )
-            .children(modal)
             .into_any_element()
     }
 }

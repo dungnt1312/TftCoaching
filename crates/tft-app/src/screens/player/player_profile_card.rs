@@ -134,6 +134,9 @@ pub(crate) fn render_profile_card(profile: &PlayerProfile, matches: &[&PlayerMat
         .w(px(LEFT_COLUMN_W))
         .flex_none()
         .gap(px(14.))
+        // The card is stretched to the right column's height: spread what is left over between the
+        // sections instead of leaving it as a hole at the bottom.
+        .justify_between()
         .child(identity(profile, cx))
         .child(v_flex().gap(px(8.)).child(section_heading("Tổng Kết", Some(queue_note.to_string()), cx)).child(summary_tiles(matches, cx)))
         .child(

@@ -52,7 +52,7 @@ impl ChatSidebar {
             .flex_none()
             .items_center()
             .gap(px(6.))
-            .child(button_icon("sparkles", 16.))
+            .child(button_icon("chat", 16.))
             .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child("Trợ lý AI"))
             .child(
                 div()
@@ -67,33 +67,33 @@ impl ChatSidebar {
             )
             .when(configured, |d| d.child(
                 ui_button("chat-new", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
-                    .child(button_icon("plus", 15.))
+                    .child(button_icon("plus", 16.))
                     .tooltip(tip("Cuộc trò chuyện mới"))
                     .on_click(cx.listener(|this, _, _, cx| this.new_conversation(cx))),
             )
             .child(
                 ui_button("chat-history", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
                     .when(self.view == PanelView::History, |d| d.text_color(tk.accent_text).bg(tk.fill_secondary))
-                    .child(button_icon("clock", 15.))
+                    .child(button_icon("clock", 16.))
                     .tooltip(tip("Lịch sử trò chuyện"))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_view(PanelView::History, cx))),
             )
             .child(
                 ui_button("chat-memory", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
                     .when(self.view == PanelView::Memory, |d| d.text_color(tk.accent_text).bg(tk.fill_secondary))
-                    .child(button_icon("file-text", 15.))
+                    .child(button_icon("file-text", 16.))
                     .tooltip(tip("Bộ nhớ & skills của AI"))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_view(PanelView::Memory, cx))),
             ))
             .child(
                 ui_button("chat-settings", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
-                    .child(button_icon("settings", 15.))
+                    .child(button_icon("settings", 16.))
                     .tooltip(tip("Cài đặt AI"))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(OpenAiSettings))),
             )
             .child(
                 ui_button("chat-close", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
-                    .child(button_icon("close", 15.))
+                    .child(button_icon("close", 16.))
                     .tooltip(tip("Đóng (Ctrl+L)"))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(CloseChat))),
             )
@@ -186,7 +186,7 @@ impl ChatSidebar {
                     .gap(px(6.))
                     .child(
                         ui_button("chat-attach", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
-                            .child(button_icon("image", 15.))
+                            .child(button_icon("image", 16.))
                             .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Đính kèm ảnh (hoặc Ctrl+V)").build(window, cx))
                             .on_click(cx.listener(|this, _, _, cx| this.pick_images(cx))),
                     )

@@ -230,7 +230,7 @@ impl Render for BuilderScreen {
         let _ = window;
         // Width measured last frame (the chat panel and sidebar change it): suggestions sit beside
         // the board when they fit at a comfortable hex size, else below it.
-        let page_w = self.page_width.get();
+        let page_w = self.page_width.get() - crate::ui::ui_layout::SCROLL_GUTTER;
         let beside = page_w >= TRAIT_PANEL_W + board_width_at(56.) + SUGGEST_PANEL_W + 2. * ROW_GAP;
         let board_w = page_w - TRAIT_PANEL_W - ROW_GAP - if beside { SUGGEST_PANEL_W + ROW_GAP } else { 0. };
         let hex_w = hex_width_for(board_w);

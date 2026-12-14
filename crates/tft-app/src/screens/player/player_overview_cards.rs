@@ -44,18 +44,7 @@ pub(crate) fn thousands(n: u32) -> String {
 
 /// Small square with a placement number, coloured like MetaTFT's history strip.
 pub(crate) fn placement_square(placement: u8, size: f32, cx: &App) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .size(px(size))
-        .items_center()
-        .justify_center()
-        .rounded(px(4.))
-        .bg(medal_color(placement))
-        .text_color(tokens(cx).white)
-        .text_size(px(text_size::micro()))
-        .font_weight(FontWeight::BOLD)
-        .child(placement.to_string())
+    crate::ui::ui_badges::ui_mark(placement.to_string(), medal_color(placement), size, size, text_size::micro(), cx)
 }
 
 /// Stat tiles of the filtered window: avg place, top 4, wins, games, LP ±, avg level.
@@ -94,8 +83,10 @@ pub(crate) fn placement_bars(placements: [u32; 8], height: f32, cx: &App) -> Div
     let tk = tokens(cx);
     let total: u32 = placements.iter().sum();
     let max = placements.iter().copied().max().unwrap_or(0).max(1);
-    // Count (14) + label (17) + share (13) + gaps sit around the bars inside `height`.
-    let bar_area = (height - 66.).max(20.);
+    // Label (17) + share (13) + gaps sit under the bar area; the count (14 + gap) rides on top of
+    // its own bar inside it, so a number reads with the bar it belongs to.
+    let bar_area = (height - 48.).max(38.);
+    let bar_max = bar_area - 18.;
     let columns = placements.iter().enumerate().map(|(i, &count)| {
         let place = i as u8 + 1;
         let share = if total == 0 { 0. } else { count as f64 / total as f64 * 100. };
@@ -103,11 +94,17 @@ pub(crate) fn placement_bars(placements: [u32; 8], height: f32, cx: &App) -> Div
             .flex_1()
             .items_center()
             .gap(px(3.))
-            .child(div().text_size(px(text_size::micro())).text_color(tk.text_secondary).child(count.to_string()))
             .child(
-                div().h(px(bar_area)).w_full().flex().flex_col().justify_end().items_center().child(
-                    div().w(px(22.)).h(px((count as f32 / max as f32 * bar_area).max(2.))).rounded_t(px(4.)).bg(medal_color(place)),
-                ),
+                div()
+                    .h(px(bar_area))
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .justify_end()
+                    .items_center()
+                    .gap(px(3.))
+                    .child(div().text_size(px(text_size::micro())).text_color(if count == 0 { tk.text_tertiary } else { tk.text_secondary }).child(count.to_string()))
+                    .child(div().w(px(22.)).h(px((count as f32 / max as f32 * bar_max).max(2.))).rounded_t(px(4.)).bg(medal_color(place))),
             )
             .child(div().text_size(px(text_size::caption())).font_weight(FontWeight::SEMIBOLD).child(format!("#{place}")))
             .child(div().text_size(px(10.)).text_color(tk.text_tertiary).child(format!("{share:.0}%")))

@@ -72,7 +72,7 @@ impl SettingsView {
             .gap(px(6.))
             .child(
                 ui_button("settings-theme-dark", if dark { ButtonVariant::Selected } else { ButtonVariant::Secondary }, ButtonSize::Md, false, false, cx)
-                    .child(button_icon("moon", 14.))
+                    .child(button_icon("moon", 15.))
                     .child("Tối")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.dark = true;
@@ -81,7 +81,7 @@ impl SettingsView {
             )
             .child(
                 ui_button("settings-theme-light", if !dark { ButtonVariant::Selected } else { ButtonVariant::Secondary }, ButtonSize::Md, false, false, cx)
-                    .child(button_icon("sun", 14.))
+                    .child(button_icon("sun", 15.))
                     .child("Sáng")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.dark = false;
@@ -169,7 +169,7 @@ impl SettingsView {
                     .gap(px(8.))
                     .items_start()
                     .child(div().text_size(px(text_size::caption())).text_color(tk.text_secondary).child(shown))
-                    .child(ui_button("settings-open-data", ButtonVariant::Secondary, ButtonSize::Md, false, false, cx).child(button_icon("folder", 14.)).child("Mở thư mục").on_click(move |_, _, cx| cx.open_with_system(&dir))),
+                    .child(ui_button("settings-open-data", ButtonVariant::Secondary, ButtonSize::Md, false, false, cx).child(button_icon("folder", 15.)).child("Mở thư mục").on_click(move |_, _, cx| cx.open_with_system(&dir))),
                 cx,
             ))
             .child(self.start_menu_row(cx))
@@ -184,7 +184,7 @@ impl SettingsView {
             cx.emit(SettingsEvent::SetAutoUpdate(*checked));
             cx.notify();
         }));
-        let check = ui_button("settings-check-update", ButtonVariant::Secondary, ButtonSize::Md, false, false, cx).child(button_icon("refresh", 14.)).child("Kiểm tra ngay").on_click(cx.listener(|this, _, _, cx| {
+        let check = ui_button("settings-check-update", ButtonVariant::Secondary, ButtonSize::Md, false, false, cx).child(button_icon("refresh", 15.)).child("Kiểm tra ngay").on_click(cx.listener(|this, _, _, cx| {
             this.update_note = Some(("Đang kiểm tra…".into(), true));
             cx.emit(SettingsEvent::CheckUpdateNow);
             cx.notify();

@@ -66,17 +66,7 @@ fn render_trend(trend: &[TrendPoint], cx: &App) -> Div {
         )
     });
     let strip = h_flex().flex_wrap().gap(px(3.)).children(trend.iter().rev().take(20).map(|p| {
-        div()
-            .flex()
-            .size(px(18.))
-            .items_center()
-            .justify_center()
-            .rounded(px(3.))
-            .bg(placement_color(p.placement))
-            .text_color(tk.white)
-            .text_size(px(10.))
-            .font_weight(FontWeight::BOLD)
-            .child(p.placement.to_string())
+        crate::ui::ui_badges::ui_mark(p.placement.to_string(), placement_color(p.placement), 18., 18., 10., cx)
     }));
     panel("Xu hướng hạng (TB 5 trận gần nhất, lên = tốt hơn)", cx)
         .flex_1()

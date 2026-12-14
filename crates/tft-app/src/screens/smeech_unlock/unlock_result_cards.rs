@@ -125,7 +125,7 @@ fn render_card(this: &SmeechUnlockScreen, s: &MetaSnapshot, goal: &TraitUnlockGo
     let near: Vec<Stateful<Div>> = board.near.iter().map(|(t, c, bp)| trait_chip(s, &scope, t, format!("{c}/{bp}"), false, cx)).collect();
     let open = {
         let board = board.clone();
-        ui_button(SharedString::from(format!("{scope}-open")), if index == 0 { ButtonVariant::Primary } else { ButtonVariant::Secondary }, ButtonSize::Sm, false, false, cx)
+        ui_button(SharedString::from(format!("{scope}-open")), ButtonVariant::Secondary, ButtonSize::Sm, false, false, cx)
             .child(crate::ui::ui_button::button_icon("edit", 13.)).child("Mở trong Xếp đội hình")
             .on_click(cx.listener(move |this, _, _, cx| this.open_in_builder(&board, cx)))
     };
@@ -146,7 +146,7 @@ fn render_card(this: &SmeechUnlockScreen, s: &MetaSnapshot, goal: &TraitUnlockGo
                 .gap(px(8.))
                 .child(div().text_size(px(text_size::caption())).font_weight(FontWeight::BOLD).text_color(tk.text_tertiary).child(format!("#{}", index + 1)))
                 .child(div().text_size(px(text_size::headline())).font_weight(FontWeight::BOLD).child(headline))
-                .child(pill(format!("{}/{} hệ", board.active.len(), goal.traits_needed), if traits_ok { tk.success } else { tk.warning }, if traits_ok { tk.success.opacity(0.16) } else { tk.warning.opacity(0.16) }))
+                .child(pill(format!("{}/{} hệ", board.active.len(), goal.traits_needed), if traits_ok { tk.success } else { tk.warning }, tk.fill_secondary))
                 .child(pill(format!("{} vàng", board.total_cost), tk.text, tk.fill_secondary))
                 .child(div().flex_1())
                 .child(open),

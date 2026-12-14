@@ -5,13 +5,18 @@
 
 use super::comp_augments_view::augment_column;
 use super::comp_detail_view::CompDetailView;
+use crate::ui::ui_layout::ui_card;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use tft_core::comp_details::CompDetails;
 use tft_core::meta_snapshot::{MetaComp, MetaSnapshot};
 
-/// Width of the right column (positioning board sizing derives from it).
-pub const SIDEBAR_W: f32 = 380.;
+/// Content width of the right column (positioning board sizing derives from it).
+pub const SIDEBAR_W: f32 = 360.;
+/// Narrowest board list beside the positioning card (about 7 champions on a line).
+const BOARDS_MIN_W: f32 = 500.;
+/// One gap between all blocks of the tab, across and down.
+pub const BLOCK_GAP: f32 = 12.;
 
 /// Which boards the left column lists.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -56,14 +61,24 @@ pub fn by_cost(snapshot: &MetaSnapshot, units: &[String]) -> Vec<String> {
 impl CompDetailView {
     pub(crate) fn render_options_tab(&self, snapshot: &MetaSnapshot, comp: &MetaComp, d: &CompDetails, cx: &mut Context<Self>) -> Div {
         // "Triển khai": boards by stage + positioning / levelling / shopping, then the plan extras.
-        let top = h_flex()
-            .flex_none()
-            .items_start()
+        // Side by side while the board rows keep `BOARDS_MIN_W`, else (AI panel open, small window) one
+        // above the other. Next to each other the boards take all the spare room (999 : 1); alone on
+        // its line the positioning card fills it.
+        let boards = ui_card(cx).flex_basis(px(BOARDS_MIN_W)).flex_grow(999.).min_w_0().child(self.render_board_column(snapshot, comp, d, cx).flex_grow(1.));
+        let positioning = ui_card(cx)
+            .flex_grow(1.)
+            .flex_shrink_0()
+            .flex_row()
+            .items_stretch()
             .gap(px(14.))
-            .child(self.render_board_column(snapshot, comp, d, cx).flex_1().min_w_0())
             .child(self.render_options_sidebar(snapshot, comp, d, cx))
             .children(augment_column(snapshot, &d.augments, cx));
-        gpui_kit::component::v_flex().flex_none().gap(px(14.)).child(top).child(self.render_plan_extras(snapshot, cx))
+        let top = h_flex().flex_none().flex_wrap().gap(px(BLOCK_GAP));
+        // Early boards are a few rows: both cards end on the same line. A level's list is much longer
+        // than the board, which then keeps its own height.
+        let top = if self.shown_board_view(d) == Some(BoardView::Early) { top.items_stretch() } else { top.items_start() };
+        let top = top.child(boards).child(positioning);
+        gpui_kit::component::v_flex().flex_none().gap(px(BLOCK_GAP)).child(top).children(self.render_pro_tips_card(d, cx)).child(self.render_plan_extras(snapshot, cx))
     }
 }
 

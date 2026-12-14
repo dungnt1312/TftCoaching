@@ -11,7 +11,8 @@ use crate::design_tokens::{radius, text_size, tokens};
 use crate::entity_hover_card::entity_card_body;
 use crate::format_helpers::{avg_place, pct};
 use crate::game_icons::{IconKind, game_icon};
-use crate::ui::ui_button::{ButtonSize, ButtonVariant, button_icon, ui_button};
+use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
+use crate::ui::ui_modal::{MODAL_LEAD, ModalSize, modal_close_button, modal_header, modal_panel, modal_subtitle, modal_title};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -76,8 +77,7 @@ impl CompPlaybookModal {
         })
     }
 
-    pub(super) fn render_entity(&self, snapshot: &MetaSnapshot, kind: IconKind, id: &str, panel_w: f32, cx: &mut Context<Self>) -> Stateful<Div> {
-        let tk = tokens(cx);
+    pub(super) fn render_entity(&self, snapshot: &MetaSnapshot, kind: IconKind, id: &str, cx: &mut Context<Self>) -> Stateful<Div> {
         let name = entity_name(snapshot, kind, id);
         let filter = comps_filter(snapshot, kind, id);
         let page_target = NavTarget::OnPage(Box::new(match kind {
@@ -99,30 +99,16 @@ impl CompPlaybookModal {
                 ui_button("pb-entity-page", ButtonVariant::Secondary, ButtonSize::Md, false, false, cx)
                     .child(crate::ui::ui_button::button_icon("external-link", 15.)).child(format!("Xem trên trang {}", kind_label(kind)))
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(PlaybookEvent::OpenOnPage(page_target.clone())))),
-            )
-            .child(
-                ui_button("pb-close", ButtonVariant::Ghost, ButtonSize::Md, true, false, cx)
-                    .child(button_icon("close", 16.))
-                    .tooltip(|window, cx| Tooltip::new("Đóng (Esc)").build(window, cx))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PlaybookEvent::Close))),
             );
-        let header = h_flex()
-            .flex_none()
-            .items_center()
-            .gap(px(12.))
-            .px(px(20.))
-            .py(px(14.))
-            .border_b_1()
-            .border_color(tk.divider)
-            .child(game_icon(snapshot, kind, id, 44., cx))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().text_size(px(text_size::title())).font_weight(FontWeight::BOLD).child(name.clone()))
-                    .child(div().text_size(px(text_size::caption())).text_color(tk.text_secondary).child(kind_label(kind))),
-            )
-            .child(buttons);
+        let close = modal_close_button("pb-close", cx).on_click(cx.listener(|_, _, _, cx| cx.emit(PlaybookEvent::Close)));
+        let header = modal_header(
+            Some(game_icon(snapshot, kind, id, MODAL_LEAD, cx).into_any_element()),
+            modal_title(name.clone()),
+            Some(modal_subtitle(kind_label(kind), cx).into_any_element()),
+            Some(buttons.into_any_element()),
+            close,
+            cx,
+        );
         // Champions, items and traits render their detail view (traits with the comps that use them
         // below it); augments keep their hover-card body + the comps.
         let detail: Option<AnyView> = match kind {
@@ -137,35 +123,23 @@ impl CompPlaybookModal {
                 .gap(px(16.))
                 .child(view)
                 .when(kind == IconKind::Trait, |d| d.child(self.comps_column(snapshot, kind, id, &name, cx))),
-            None => self.render_entity_card_and_comps(snapshot, kind, id, &name, panel_w, cx),
+            None => self.render_entity_card_and_comps(snapshot, kind, id, &name, cx),
         };
         // Fixed-height scroll container around the content (a wrapping flex row that scrolls
         // itself grows to its content and pushes the header out of the panel).
         let body = div().flex_1().min_h_0().overflow_y_scrollbar().id(SharedString::from(format!("pb-entity-body-{id}"))).child(content);
-        v_flex()
-            .id("playbook-panel")
+        modal_panel("playbook-panel", ModalSize::Large, cx)
             .track_focus(&self.focus)
-            .w(px(panel_w))
-            .h(relative(0.92))
-            .overflow_hidden()
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(tk.border_strong)
-            .bg(tk.surface_raised)
-            .text_color(tk.text)
-            .shadow_lg()
-            // A press inside the panel must not count as a scrim click when released outside.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, _, cx| cx.stop_propagation())
             .child(header)
             .child(body)
     }
 
     /// Hover-card body on the left, meta comps that use the entity on the right.
-    fn render_entity_card_and_comps(&self, snapshot: &MetaSnapshot, kind: IconKind, id: &str, name: &str, panel_w: f32, cx: &mut Context<Self>) -> Div {
+    fn render_entity_card_and_comps(&self, snapshot: &MetaSnapshot, kind: IconKind, id: &str, name: &str, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
         let card = v_flex()
-            .w(px(CARD_COL_W.min(panel_w - 80.)))
+            .w(px(CARD_COL_W))
+            .max_w_full()
             .flex_none()
             .gap(px(8.))
             .p(px(14.))
@@ -198,7 +172,7 @@ impl CompPlaybookModal {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open(&comp_id, window, cx);
                 }))
-                .child(tier_badge(comp.tier, 22.))
+                .child(tier_badge(comp.tier, 22., cx))
                 .child(
                     v_flex()
                         .flex_1()

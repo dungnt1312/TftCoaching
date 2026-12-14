@@ -15,7 +15,7 @@ impl ExplorerScreen {
     pub(crate) fn render_filter_panel(&self, snapshot: &MetaSnapshot, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
         let bookmarks = ui_button("ex-bookmarks", if self.bookmarks_open { ButtonVariant::Selected } else { ButtonVariant::Ghost }, ButtonSize::Sm, false, false, cx)
-            .child(button_icon("folder", 13.))
+            .child(button_icon("bookmark", 13.))
             .child("Bộ lọc đã lưu")
             .on_click(cx.listener(|this, _, _, cx| this.toggle_bookmarks(cx)));
         let clear = ui_button("ex-clear", ButtonVariant::Ghost, ButtonSize::Sm, false, false, cx)

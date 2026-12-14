@@ -55,6 +55,7 @@ fn lens_equivalent(legacy: &str) -> Option<&'static str> {
         "send" => "send",
         "play" => "play",
         "star" => "star",
+        "bookmark" => "bookmark",
         "chevron-down" => "chevron-down",
         "arrow-left" => "back",
         "arrow-right" => "forward",

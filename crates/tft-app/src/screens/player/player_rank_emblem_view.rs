@@ -16,8 +16,8 @@ pub(crate) fn rank_emblem(rank_text: &str, size: EmblemSize, px_size: f32, cx: &
         Some(path) => holder.child(img(path).size_full().object_fit(ObjectFit::Contain)),
         None => holder
             .rounded(px(if px_size >= 60. { radius::LG } else { radius::MD }))
-            .bg(rank_tier_color(rank_text))
-            .text_color(tk.white)
+            .bg(tk.fill_secondary)
+            .text_color(rank_tier_color(rank_text))
             .text_size(px(if px_size >= 60. { text_size::title() * 1.6 } else { (px_size * 0.5).max(text_size::micro()) }))
             .font_weight(FontWeight::BOLD)
             .child(rank_short(rank_text)),

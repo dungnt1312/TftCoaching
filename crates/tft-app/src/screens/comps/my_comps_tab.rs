@@ -101,7 +101,7 @@ impl CompsScreen {
         let open = ui_button(("my-comp-open", i), ButtonVariant::Secondary, ButtonSize::Sm, false, false, cx)
             .child(button_icon("edit", 13.))
             .child("Mở trên bàn cờ");
-        let delete = ui_button(("my-comp-delete", i), ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx).child(button_icon("trash", 14.)).on_click(cx.listener(
+        let delete = ui_button(("my-comp-delete", i), ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx).child(button_icon("trash", 16.)).on_click(cx.listener(
             move |this, _, _, cx| {
                 cx.stop_propagation();
                 let name = delete_name.clone();

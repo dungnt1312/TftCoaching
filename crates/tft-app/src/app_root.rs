@@ -41,6 +41,8 @@ pub struct AppRoot {
     pub(crate) prefs: UiPrefs,
     /// Root focus so shortcuts work even when nothing else is focused.
     pub(crate) focus: FocusHandle,
+    /// Wraps the AI chat panel: while it has the keyboard, an open page modal must not take it back.
+    pub(crate) chat_focus: FocusHandle,
     pub(crate) quick_search: crate::app_quick_search::QuickSearch,
     /// Previous pages for Alt+Left / mouse Back.
     pub(crate) history: Vec<Page>,
@@ -92,6 +94,7 @@ impl AppRoot {
             pinned: prefs.pinned,
             prefs,
             focus: cx.focus_handle(),
+            chat_focus: cx.focus_handle(),
             quick_search: Default::default(),
             history: Vec::new(),
             filter_open: false,
@@ -420,6 +423,12 @@ impl Render for AppRoot {
             .child(render_sidebar(page, collapsed, self.sidebar_width(), select, cx))
             .child(Self::panel_resize_handle(PanelEdge::Sidebar, cx));
         let quick_search = self.render_quick_search(cx);
+        // The page's modal holds the keyboard unless the chat or a layer above it is in use.
+        let layer_above = self.quick_search.palette().is_some() || self.settings_open || self.builder_open || self.playbook_open(cx);
+        let modal_keeps_focus = !layer_above && !self.chat_focus.contains_focused(window, cx);
+        let page_modal = self.screens.render_page_modal(page, modal_keeps_focus, window, cx);
+        // The page column between the sidebar and the chat: modals and their scrim fill exactly this.
+        let main_content = div().relative().flex_1().min_w_0().h_full();
         let content = match (&self.snapshot, &self.error) {
             (None, Some(error)) if !self.refreshing => self.render_load_failed(&error.clone(), cx),
             _ if page.in_explore_group() => crate::explore_group::render_explore_group(page, self.screens.view(page), cx),
@@ -438,11 +447,9 @@ impl Render for AppRoot {
             .child(self.render_header(window, cx))
             .children(self.render_update_banner(cx))
             .child(
-                h_flex().flex_1().min_h_0().child(sidebar).child(
+                h_flex().flex_1().min_h_0().child(sidebar).child(main_content.child(
                     v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
+                        .size_full()
                         .p(px(16.))
                         // App standard: one title row per page, with the data filter at its right.
                         // Pages with a richer header of their own (comps, explorer, ...) draw it themselves.
@@ -456,9 +463,16 @@ impl Render for AppRoot {
                         })
                         .child(div().flex_1().min_h_0().child(content)),
                 )
+                // Lowest layer first. They fill the main content only, never the sidebar or the chat.
+                .children(page_modal)
+                .children(self.render_builder_modal(cx))
+                .children(self.render_playbook(cx))
+                .children(self.render_settings(cx))
+                .children(quick_search))
                 .when(self.prefs.chat_open, |d| {
                     d.child(
                         div()
+                            .track_focus(&self.chat_focus)
                             .relative()
                             .flex_none()
                             .h_full()
@@ -468,10 +482,6 @@ impl Render for AppRoot {
                     )
                 }),
             )
-            .children(self.render_builder_modal(window, cx))
-            .children(self.render_playbook(cx))
-            .children(self.render_settings(cx))
-            .children(quick_search)
             .children(crate::entity_hover_card::preview_cards_from_env(cx));
         let root = Self::on_panel_resize(root, cx);
         crate::app_shortcuts::on_root_actions(root, cx)

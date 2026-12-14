@@ -266,7 +266,7 @@ impl UnitsScreen {
 
     fn header_cell(&self, label: &str, w: f32, key: SortKey, cx: &mut Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
-        let arrow = if self.sort == key { if self.asc { " ▲" } else { " ▼" } } else { "" };
+        let arrow = (self.sort == key).then(|| crate::ui::ui_table_sort::sort_arrow(self.asc));
         let active = self.sort == key;
         Self::cell(w)
             .id(SharedString::from(format!("unit-th-{label}")))
@@ -278,7 +278,8 @@ impl UnitsScreen {
                 this.set_sort(key);
                 cx.notify();
             }))
-            .child(format!("{label}{arrow}"))
+            .child(label.to_string())
+            .children(arrow)
     }
 
     /// Small item icon: tooltip = name, click opens the item page.
@@ -317,21 +318,7 @@ impl UnitsScreen {
                 navigate(NavTarget::Unit(id.clone()), cx);
                 cx.notify();
             }))
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(24.))
-                    .h(px(22.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(radius::MD))
-                    .bg(row.tier.color())
-                    .text_color(rgb(0x1a1a1a))
-                    .text_size(px(text_size::caption()))
-                    .font_weight(FontWeight::BOLD)
-                    .child(row.tier.letter()),
-            )
+            .child(crate::ui::ui_badges::ui_grade_mark(row.tier.letter(), row.tier.color(), cx))
             .child(
                 Self::cell(0.)
                     .child(game_icon_card(snapshot, IconKind::Champion, &row.id, 32., "unit-row", cx))

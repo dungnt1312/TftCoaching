@@ -39,7 +39,7 @@ fn row(id: ElementId, title: String, detail: String, cx: &App) -> Stateful<Div> 
 }
 
 fn delete_button(id: ElementId, cx: &App) -> Stateful<Div> {
-    ui_button(id, ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx).child(button_icon("trash", 14.))
+    ui_button(id, ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx).child(button_icon("trash", 16.))
 }
 
 impl ChatSidebar {

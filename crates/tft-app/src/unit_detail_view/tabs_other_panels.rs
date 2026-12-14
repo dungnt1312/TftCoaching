@@ -64,7 +64,7 @@ impl UnitDetailView {
                 .cursor_pointer()
                 .hover(|s| s.bg(tk.hover))
                 .on_click(move |_, _, cx| navigate(NavTarget::Comp(comp_id.clone()), cx))
-                .child(tier_badge(comp.tier, 22.))
+                .child(tier_badge(comp.tier, 22., cx))
                 .child(
                     v_flex()
                         .flex_1()

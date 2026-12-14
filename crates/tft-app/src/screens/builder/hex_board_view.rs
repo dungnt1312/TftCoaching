@@ -167,10 +167,13 @@ impl BuilderScreen {
         });
         v_flex()
             .flex_none()
+            .w(px(board_width_at(hex_w)))
             .gap(px(6.))
             .child(div().relative().w(px(board_width_at(hex_w))).h(px(board_height_at(hex_w))).children(cells))
             .child(
                 div()
+                    // Wraps under the board instead of running over the side panels.
+                    .text_center()
                     .text_size(px(text_size::micro()))
                     .text_color(tk.text_tertiary)
                     .child("Bấm: chọn tướng · bấm lại: đổi sao · kéo: đổi chỗ · chuột phải: bỏ · bấm vào đồ trên tướng: gỡ đồ"),

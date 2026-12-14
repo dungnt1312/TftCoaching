@@ -8,7 +8,7 @@ use super::explorer_row_labels::{comp_traits_text, traits_line};
 use super::explorer_table_view::table_message;
 use crate::app_navigation::NavTarget;
 use crate::comp_view_parts::{hover_card, link, tier_badge};
-use crate::design_tokens::{grade_color, radius, text_size, tokens};
+use crate::design_tokens::{grade_color, text_size, tokens};
 use crate::format_helpers::avg_place;
 use crate::game_icons::{IconKind, game_icon};
 use gpui_kit::component::{h_flex, v_flex};
@@ -66,7 +66,7 @@ impl ExplorerScreen {
                     .gap(px(6.))
                     .px(px(6.))
                     .py(px(3.))
-                    .child(tier_badge(comp.tier, 18.))
+                    .child(tier_badge(comp.tier, 18., cx))
                     .child(div().text_size(px(text_size::body())).child(comp.title.clone()))
                     .child(div().text_size(px(text_size::caption())).text_color(tk.text_secondary).child(format!("{} trận · {}", share.boards, avg_place(share.avg_place))));
                 Some(link(SharedString::from(format!("explorer-comp-{}", comp.id)), NavTarget::Comp(comp.id.clone()), body))
@@ -87,7 +87,6 @@ fn render_board(index: usize, b: &ExplorerBoard, snapshot: &MetaSnapshot, cx: &A
         .gap(px(14.))
         .px(px(12.))
         .py(px(8.))
-        .rounded(px(radius::MD))
         .border_l_4()
         .border_color(color)
         .bg(tk.fill_secondary.opacity(0.45))

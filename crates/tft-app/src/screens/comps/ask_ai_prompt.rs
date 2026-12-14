@@ -18,12 +18,12 @@ pub fn comp_ask_ai_prompt(title: &str, comp_id: &str) -> String {
     )
 }
 
-/// Small secondary "Hỏi AI" button. Stops the click from also toggling the row it sits on.
-pub fn ask_ai_button(scope: &str, comp_id: &str, title: &str, variant: ButtonVariant, cx: &App) -> Stateful<Div> {
+/// Secondary "Hỏi AI" button of a modal header. Stops the click from also toggling the row it sits on.
+pub fn ask_ai_button(scope: &str, comp_id: &str, title: &str, cx: &App) -> Stateful<Div> {
     let prompt = comp_ask_ai_prompt(title, comp_id);
-    let button = ui_button(SharedString::from(format!("{scope}-ask-ai-{comp_id}")), variant, ButtonSize::Sm, false, false, cx)
+    let button = ui_button(SharedString::from(format!("{scope}-ask-ai-{comp_id}")), ButtonVariant::Secondary, ButtonSize::Md, false, false, cx)
         .flex_none()
-        .child(crate::ui::ui_button::button_icon("sparkles", 13.)).child("Hỏi AI")
+        .child(crate::ui::ui_button::button_icon("chat", 15.)).child("Hỏi AI")
         .when(ai_ready(cx), |b| b.tooltip(|window, cx| Tooltip::new("Mở chat AI với câu hỏi soạn sẵn về đội hình này").build(window, cx)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
@@ -33,10 +33,10 @@ pub fn ask_ai_button(scope: &str, comp_id: &str, title: &str, variant: ButtonVar
     gate_ask_button(button, cx)
 }
 
-/// Icon-only "Hỏi AI" (sparkles) for the comp row's MetaTFT-style action icons.
+/// Icon-only "Hỏi AI" for the comp row's MetaTFT-style action icons.
 pub fn ask_ai_icon_button(scope: &str, comp_id: &str, title: &str, cx: &App) -> Stateful<Div> {
     let prompt = comp_ask_ai_prompt(title, comp_id);
-    let button = ui_icon_button(SharedString::from(format!("{scope}-ask-ai-{comp_id}")), "sparkles", IconButtonVariant::Ghost, ButtonSize::Sm, false, false, cx)
+    let button = ui_icon_button(SharedString::from(format!("{scope}-ask-ai-{comp_id}")), "chat", IconButtonVariant::Ghost, ButtonSize::Sm, false, false, cx)
         .when(ai_ready(cx), |b| b.tooltip(|window, cx| Tooltip::new("Hỏi AI — câu hỏi soạn sẵn về đội hình này").build(window, cx)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {

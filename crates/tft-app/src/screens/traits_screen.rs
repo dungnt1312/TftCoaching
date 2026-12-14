@@ -194,7 +194,7 @@ impl TraitsScreen {
 
     fn header_cell(&self, label: &'static str, key: SortKey, cx: &mut Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
-        let arrow = if self.sort == key { if self.ascending { " ▲" } else { " ▼" } } else { "" };
+        let arrow = (self.sort == key).then(|| crate::ui::ui_table_sort::sort_arrow(self.ascending));
         h_flex()
             .id(SharedString::from(format!("trait-sort-{label}")))
             .cursor_pointer()
@@ -205,7 +205,8 @@ impl TraitsScreen {
                 this.set_sort(key);
                 cx.notify();
             }))
-            .child(format!("{label}{arrow}"))
+            .child(label)
+            .children(arrow)
     }
 
     fn num_header(&self, label: &'static str, key: SortKey, cx: &mut Context<Self>) -> impl IntoElement {
@@ -236,21 +237,7 @@ impl TraitsScreen {
                 navigate(NavTarget::Trait(key.0.clone()), cx);
                 cx.notify();
             }))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .w(px(24.))
-                    .h(px(22.))
-                    .rounded(px(radius::MD))
-                    .bg(grade_color(grade))
-                    .text_color(rgb(0x1a1a1a))
-                    .text_size(px(text_size::caption()))
-                    .font_weight(FontWeight::BOLD)
-                    .child(grade.to_string()),
-            )
+            .child(crate::ui::ui_badges::ui_grade_mark(grade.to_string(), grade_color(grade), cx))
             .child(game_icon_card(snapshot, IconKind::Trait, &row.id, 28., &format!("trait-row-{}", row.tier), cx))
             .child(with_card(
                 div().id(SharedString::from(format!("trait-name-{}-{}", row.id, row.tier))).flex_1().min_w_0().truncate().child(row.name.clone()),

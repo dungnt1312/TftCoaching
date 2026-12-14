@@ -4,7 +4,7 @@
 
 use crate::app_root::AppRoot;
 use crate::command_palette::CommandPalette;
-use crate::design_tokens::tokens;
+use crate::ui::ui_modal::modal_layer;
 use gpui_kit::*;
 
 #[derive(Default)]
@@ -52,21 +52,14 @@ impl AppRoot {
     /// Scrim + palette card near the top, or nothing.
     pub(crate) fn render_quick_search(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let palette = self.quick_search.palette.clone()?;
-        let tk = tokens(cx);
         Some(
-            div()
-                .id("quick-search-scrim")
-                .absolute()
-                .inset_0()
-                .flex()
-                .justify_center()
-                .pt(px(72.))
-                .bg(tk.scrim)
-                // Blocks mouse + wheel to the app below, so scrolling the list never scrolls the page.
-                .occlude()
+            modal_layer("quick-search-scrim", cx)
+                // Near the top, so the card does not jump while the result list grows.
+                .items_start()
+                .pt(px(40.))
                 .on_click(cx.listener(|root, _, window, cx| root.close_quick_search(window, cx)))
                 // Clicks on the card must not reach the scrim.
-                .child(div().id("quick-search-card").on_click(|_, _, cx| cx.stop_propagation()).child(palette))
+                .child(div().id("quick-search-card").w(relative(0.94)).max_w(px(crate::command_palette::CARD_W)).on_click(|_, _, cx| cx.stop_propagation()).child(palette))
                 .into_any_element(),
         )
     }

@@ -91,16 +91,16 @@ pub fn difficulty_color(level: Difficulty, cx: &App) -> Hsla {
 /// Average-place difference below which a trend is considered flat.
 pub const TREND_EPSILON: f64 = 0.05;
 
-/// ▲ (improving) / ▼ (getting worse) with a tooltip, or `None` when flat/unknown.
+/// Chevron up (improving) / down (getting worse) with a tooltip, or `None` when flat/unknown.
 pub fn trend_arrow(id: SharedString, delta: Option<f64>, cx: &App) -> Option<Stateful<Div>> {
     let tk = tokens(cx);
     let delta = delta.filter(|d| d.abs() >= TREND_EPSILON)?;
     let (glyph, color, text) = if delta < 0. {
-        ("▲", tk.success, format!("Đang lên: hạng TB 3 ngày gần đây tốt hơn {:.2}", -delta))
+        ("chevron-up", tk.success, format!("Đang lên: hạng TB 3 ngày gần đây tốt hơn {:.2}", -delta))
     } else {
-        ("▼", tk.danger, format!("Đang xuống: hạng TB 3 ngày gần đây tệ hơn {:.2}", delta))
+        ("chevron-down", tk.danger, format!("Đang xuống: hạng TB 3 ngày gần đây tệ hơn {:.2}", delta))
     };
-    Some(tip(id, div().text_size(px(text_size::caption())).text_color(color).child(glyph), text))
+    Some(tip(id, div().text_color(color).child(crate::ui::ui_button::button_icon(glyph, 13.)), text))
 }
 
 /// Wrapping row.

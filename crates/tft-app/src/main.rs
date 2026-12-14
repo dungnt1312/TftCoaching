@@ -24,6 +24,7 @@ mod start_menu_shortcut;
 mod chat_sidebar;
 mod command_palette;
 mod comp_playbook_modal;
+mod comp_unit_cell;
 mod comp_view_parts;
 mod entity_hover_card;
 mod explore_group;

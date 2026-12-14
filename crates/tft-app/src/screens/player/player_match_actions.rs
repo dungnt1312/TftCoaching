@@ -115,7 +115,7 @@ impl PlayerScreen {
     }
 
     /// Actions in the match modal's header: icon buttons (copy summary, copy match id, open on
-    /// MetaTFT; a check mark for 2 s after copying) + the primary "Hỏi AI phân tích trận".
+    /// MetaTFT; a check mark for 2 s after copying) + the "Hỏi AI phân tích trận".
     pub(crate) fn render_match_header_actions(&self, m: &PlayerMatch, cx: &mut Context<Self>) -> Div {
         let key = row_key(m);
         let icon = |id: &str, icon: &'static str, hint: &'static str, cx: &mut Context<Self>| {
@@ -133,8 +133,8 @@ impl PlayerScreen {
             }
         }));
         let web = icon("web", "external-link", "Mở trên MetaTFT", cx).on_click(cx.listener(move |this, _, _, cx| this.open_match_on_metatft(&c, cx)));
-        let ask = ui_button(SharedString::from(format!("pm-act-ask-ai-{key}")), ButtonVariant::Primary, ButtonSize::Md, false, false, cx)
-            .child(button_icon("sparkles", 15.))
+        let ask = ui_button(SharedString::from(format!("pm-act-ask-ai-{key}")), ButtonVariant::Secondary, ButtonSize::Md, false, false, cx)
+            .child(button_icon("chat", 15.))
             .child("Hỏi AI phân tích trận")
             .on_click(cx.listener(move |this, _, _, cx| this.ask_ai_about_match(&d, cx)));
         let ask = crate::ai_ready_gate::gate_ask_button(ask, cx);

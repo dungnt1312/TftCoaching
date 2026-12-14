@@ -121,7 +121,7 @@ impl BuilderScreen {
                     h_flex()
                         .gap(px(6.))
                         .items_center()
-                        .child(tier_badge(comp.tier, 16.))
+                        .child(tier_badge(comp.tier, 16., cx))
                         .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(text_size::caption())).font_weight(FontWeight::BOLD).child(comp.title.clone()))
                         .child(div().flex_none().text_size(px(text_size::micro())).text_color(tk.accent_text).child(format!("{}/{}", g.matched_units.len(), comp.units.len()))),
                 )

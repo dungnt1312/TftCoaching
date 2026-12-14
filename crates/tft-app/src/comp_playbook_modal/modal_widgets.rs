@@ -38,17 +38,6 @@ pub(crate) fn placement_color(placement: u8) -> Hsla {
 }
 
 /// Square with the placement number.
-pub(crate) fn placement_square(placement: u8) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(24.))
-        .rounded(px(4.))
-        .bg(placement_color(placement))
-        .text_color(rgb(0xffffff))
-        .text_size(px(text_size::caption()))
-        .font_weight(FontWeight::BOLD)
-        .child(placement.to_string())
+pub(crate) fn placement_square(placement: u8, cx: &App) -> Div {
+    crate::ui::ui_badges::ui_mark(placement.to_string(), placement_color(placement), 24., 24., text_size::caption(), cx)
 }

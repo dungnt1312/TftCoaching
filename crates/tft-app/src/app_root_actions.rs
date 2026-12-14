@@ -78,10 +78,16 @@ impl AppRoot {
             self.screens.comps.update(cx, |v, cx| v.focus_comp(id, cx));
             return;
         }
+        // Its selection is the page's modal, which `set_page` closes.
+        if let NavTarget::Augment(id) = &target {
+            self.set_page(Page::Augments, window, cx);
+            self.screens.augments.update(cx, |v, cx| v.focus_augment(id, cx));
+            return;
+        }
         let s = &self.screens;
         let page = match &target {
             NavTarget::Page(page) => *page,
-            NavTarget::OnPage(_) | NavTarget::Player { .. } | NavTarget::AskAi(_) | NavTarget::SetStatsFilter(_) | NavTarget::OpenBuilder | NavTarget::OpenAccountSettings => return,
+            NavTarget::OnPage(_) | NavTarget::Player { .. } | NavTarget::Augment(_) | NavTarget::AskAi(_) | NavTarget::SetStatsFilter(_) | NavTarget::OpenBuilder | NavTarget::OpenAccountSettings => return,
             NavTarget::Comp(id) | NavTarget::CompOnPage(id) => {
                 // Handled above; kept for exhaustiveness.
                 s.comps.update(cx, |v, cx| v.focus_comp(id, cx));
@@ -103,19 +109,19 @@ impl AppRoot {
                 s.traits.update(cx, |v, cx| v.focus_trait(id, cx));
                 Page::Traits
             }
-            NavTarget::Augment(id) => {
-                s.augments.update(cx, |v, cx| v.focus_augment(id, cx));
-                Page::Augments
-            }
         };
         self.set_page(page, window, cx);
     }
 
     /// Opens a page (remembered, pushed on the back history) and puts the cursor in its search.
     pub(crate) fn set_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
-        // Leaving for a page (sidebar, Ctrl+N, "Xem trên trang", links to units / items ...) ends the modal.
+        // Leaving for a page (sidebar, Ctrl+N, "Xem trên trang", links to units / items ...) ends every
+        // modal, also when it is the current page: the sidebar stays usable beside an open modal.
+        self.close_quick_search(window, cx);
+        self.close_settings(window, cx);
         self.close_playbook(false, window, cx);
         self.close_builder(false, window, cx);
+        self.screens.close_page_modal(self.page, window, cx);
         if self.page != page {
             self.history.push(self.page);
             if self.history.len() > HISTORY_LIMIT {
@@ -141,6 +147,9 @@ impl AppRoot {
         }
         if self.builder_open {
             self.close_builder(true, window, cx);
+            return;
+        }
+        if self.screens.close_page_modal(self.page, window, cx) {
             return;
         }
         if let Some(page) = self.history.pop() {

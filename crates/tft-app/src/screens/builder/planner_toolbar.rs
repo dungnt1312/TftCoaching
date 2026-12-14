@@ -90,7 +90,7 @@ impl BuilderScreen {
                 .on_click(cx.listener(move |this, _, _, cx| this.open_saved(&load_name, cx)))
                 .child(div().w(px(150.)).overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(text_size::caption())).child(team.name.clone()))
                 .child(h_flex().flex_1().gap(px(2.)).children(icons))
-                .child(ui_button(("planner-saved-delete", i), ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx).child(button_icon("trash", 14.)).on_click(cx.listener(
+                .child(ui_button(("planner-saved-delete", i), ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx).child(button_icon("trash", 16.)).on_click(cx.listener(
                     move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.delete_saved(&delete_name, cx);
@@ -112,7 +112,7 @@ impl BuilderScreen {
         let tk = tokens(cx);
         let count = self.board().unit_count();
         let button = |id: &'static str, icon: &'static str, label: &'static str, cx: &mut Context<Self>| {
-            ui_button(id, ButtonVariant::Secondary, ButtonSize::Sm, false, false, cx).child(h_flex().gap(px(5.)).items_center().child(button_icon(icon, 14.)).child(label))
+            ui_button(id, ButtonVariant::Secondary, ButtonSize::Sm, false, false, cx).child(h_flex().gap(px(5.)).items_center().child(button_icon(icon, 13.)).child(label))
         };
         // Left: the board (count, clear) · right: share and save.
         let bar = h_flex()
@@ -142,17 +142,17 @@ impl BuilderScreen {
                     .on_click(cx.listener(|this, _, _, cx| this.copy_planner_code(cx))),
             )
             .child(
-                button("planner-paste", "download", "Dán mã", cx)
+                button("planner-paste", "import", "Dán mã", cx)
                     .tooltip(|window, cx| Tooltip::new("Dán mã đội hình của app hoặc mã Team Planner của game").build(window, cx))
                     .on_click(cx.listener(|this, _, _, cx| this.paste_code(cx))),
             )
             .child(div().ml(px(10.)).child(search_box(&self.save_name, Some(170.), cx)))
             .child(
                 ui_button("planner-save", ButtonVariant::Primary, ButtonSize::Sm, false, false, cx)
-                    .child(crate::ui::ui_button::button_icon("check", 14.)).child("Lưu")
+                    .child(crate::ui::ui_button::button_icon("check", 13.)).child("Lưu")
                     .on_click(cx.listener(|this, _, window, cx| this.save_team(window, cx))),
             )
-            .child(button("planner-saved", "folder", "Đội đã lưu", cx).when(self.saved_open, |d| d.bg(tk.fill_pressed)).on_click(cx.listener(|this, _, _, cx| {
+            .child(button("planner-saved", "bookmark", "Đội đã lưu", cx).when(self.saved_open, |d| d.bg(tk.fill_pressed)).on_click(cx.listener(|this, _, _, cx| {
                 this.saved_open = !this.saved_open;
                 cx.notify();
             })));

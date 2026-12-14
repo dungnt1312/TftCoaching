@@ -4,13 +4,8 @@
 //! openings); a comp opened from its suggestions shows the playbook on top of it.
 
 use crate::app_root::AppRoot;
-use crate::design_tokens::{HEADER_H, radius, text_size, tokens};
-use crate::ui::ui_button::{ButtonSize, ButtonVariant, button_icon, ui_button};
-use gpui_kit::component::{h_flex, v_flex};
+use crate::ui::ui_modal::{MODAL_PAD_X, ModalSize, modal_close_button, modal_header, modal_layer, modal_panel, modal_subtitle, modal_title};
 use gpui_kit::*;
-
-const PANEL_MAX_W: f32 = 1500.;
-const PANEL_W_SHARE: f32 = 0.96;
 
 impl AppRoot {
     pub(crate) fn open_builder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -34,66 +29,18 @@ impl AppRoot {
     }
 
     /// Scrim + large panel (title bar with ✕, the builder below), or nothing.
-    pub(crate) fn render_builder_modal(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_builder_modal(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.builder_open {
             return None;
         }
-        let tk = tokens(cx);
-        let panel_w = (f32::from(window.viewport_size().width) * PANEL_W_SHARE).min(PANEL_MAX_W);
-        let close = ui_button("builder-modal-close", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
-            .child(button_icon("close", 16.))
-            .on_click(cx.listener(|root, _, window, cx| root.close_builder(true, window, cx)));
-        let header = h_flex()
-            .flex_none()
-            .items_center()
-            .gap(px(12.))
-            .px(px(20.))
-            .py(px(12.))
-            .border_b_1()
-            .border_color(tk.border)
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().text_size(px(text_size::headline())).font_weight(FontWeight::BOLD).child("Xếp đội hình"))
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(text_size::caption()))
-                            .text_color(tk.text_secondary)
-                            .child("Kéo tướng lên bàn, thêm trang bị, xem tộc/hệ kích hoạt và đội hình meta giống nhất. Lưu để xem lại ở \"Đội hình của tôi\"."),
-                    ),
-            )
-            .child(close);
-        let panel = v_flex()
-            .id("builder-modal-panel")
-            .w(px(panel_w))
-            .h(relative(0.94))
-            .overflow_hidden()
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(tk.border_strong)
-            .bg(tk.surface_raised)
-            .text_color(tk.text)
-            .shadow_lg()
-            // A press inside (e.g. a champion drag released outside) must not count as a scrim click.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, _, cx| cx.stop_propagation())
+        let close = modal_close_button("builder-modal-close", cx).on_click(cx.listener(|root, _, window, cx| root.close_builder(true, window, cx)));
+        let hint = "Kéo tướng lên bàn, thêm trang bị, xem tộc/hệ kích hoạt và đội hình meta giống nhất. Lưu để xem lại ở \"Đội hình của tôi\".";
+        let header = modal_header(None, modal_title("Xếp đội hình"), Some(modal_subtitle(hint, cx).into_any_element()), None, close, cx);
+        let panel = modal_panel("builder-modal-panel", ModalSize::Large, cx)
             .child(header)
-            .child(div().flex_1().min_h_0().px(px(16.)).py(px(12.)).child(self.screens.builder.clone()));
+            .child(div().flex_1().min_h_0().px(px(MODAL_PAD_X)).py(px(12.)).child(self.screens.builder.clone()));
         Some(
-            div()
-                .id("builder-modal-scrim")
-                .absolute()
-                .top(px(HEADER_H))
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(tk.scrim)
-                .occlude()
+            modal_layer("builder-modal-scrim", cx)
                 .on_click(cx.listener(|root, _, window, cx| root.close_builder(true, window, cx)))
                 .child(panel)
                 .into_any_element(),

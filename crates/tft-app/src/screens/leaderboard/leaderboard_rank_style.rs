@@ -37,8 +37,8 @@ pub(super) fn small_emblem(rank_text: &str, px_size: f32) -> Div {
         Some(path) => holder.child(img(path).size_full().object_fit(ObjectFit::Contain)),
         None => holder
             .rounded_full()
-            .bg(tier_color(rank_text))
-            .text_color(rgb(0xffffff))
+            .bg(rgb(0x2e2e2e))
+            .text_color(tier_color(rank_text))
             .text_size(px(text_size::micro()))
             .font_weight(FontWeight::BOLD)
             .child(tier_word(rank_text).chars().next().map(String::from).unwrap_or_default()),

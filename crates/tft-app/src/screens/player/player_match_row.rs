@@ -4,7 +4,7 @@
 
 use super::player_rank_format::{format_ago, format_duration, localize_rank, lp_in_division, placement_color, queue_label, signed_lp};
 use super::player_trait_tier_badge::{sorted_trait_order, trait_tier_badge};
-use crate::design_tokens::{radius, text_size, tokens};
+use crate::design_tokens::{text_size, tokens};
 use crate::game_icons::{IconKind, game_icon_card};
 use crate::ui::ui_button::button_icon;
 use gpui_kit::component::tooltip::Tooltip;
@@ -123,8 +123,9 @@ pub(crate) fn match_row_frame(placement: u8, expanded: bool, row: Stateful<Div>,
         .flex_none()
         .items_stretch()
         .overflow_hidden()
-        .rounded(px(radius::LG))
+        // Square, and no left border: the placement bar is the left edge.
         .border_1()
+        .border_l_0()
         .border_color(if expanded { tk.accent_text } else { tk.border })
         .bg(tk.surface)
         .child(div().flex_none().w(px(4.)).bg(placement_color(placement)))

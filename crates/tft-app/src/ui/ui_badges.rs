@@ -2,7 +2,7 @@
 //! text colour on `fill-secondary` (Lens `Badge neutral` shape), counts use Lens count pills
 //! (`badge` red / `accent`, 16px compact, micro 11/600).
 
-use crate::design_tokens::{text_size, tokens};
+use crate::design_tokens::{radius, text_size, tokens};
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 
@@ -41,6 +41,29 @@ pub fn ui_badge(text: impl Into<SharedString>, tone: Tone, cx: &App) -> Div {
         .text_size(px(text_size::micro()))
         .font_weight(FontWeight::SEMIBOLD)
         .child(text.into())
+}
+
+/// Small square holding one letter or number (tier S..D, placement 1..8, rank initials): the colour is
+/// carried by the text on `fill-secondary`, never by a solid coloured block.
+pub fn ui_mark(text: impl Into<SharedString>, color: Hsla, w: f32, h: f32, font: f32, cx: &App) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(w))
+        .h(px(h))
+        .rounded(px(if h >= 20. { radius::MD } else { 4. }))
+        .bg(tokens(cx).fill_secondary)
+        .text_color(color)
+        .text_size(px(font))
+        .font_weight(FontWeight::BOLD)
+        .child(text.into())
+}
+
+/// Letter mark of the tables' "Bậc" column (24x22).
+pub fn ui_grade_mark(letter: impl Into<SharedString>, color: Hsla, cx: &App) -> Div {
+    ui_mark(letter, color, 24., 22., text_size::caption(), cx)
 }
 
 /// Lens count pill (`Badge count`): `badge` red for alerts, `accent` otherwise; 16px compact.

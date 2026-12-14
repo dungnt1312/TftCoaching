@@ -62,7 +62,7 @@ pub fn comp_row(id: SharedString, snapshot: &MetaSnapshot, data: CompRowData, cx
     let icons = h_flex().gap(px(2.)).children(units.into_iter().take(MAX_ICONS).map(|u| game_icon(snapshot, IconKind::Champion, u, 24., cx)));
     let lines = data.lines.into_iter().map(|(text, color)| div().text_size(px(text_size::caption())).text_color(color).child(text));
     clickable_row(id, data.target, cx)
-        .child(tier_badge(data.tier, 26.))
+        .child(tier_badge(data.tier, 26., cx))
         .child(
             v_flex()
                 .flex_1()

@@ -95,12 +95,14 @@ pub(crate) fn avg_place_color(avg: f64) -> Hsla {
     .into()
 }
 
-/// MetaTFT's medal colours for the placement strip / bars: 1st gold, 2nd silver, 3rd bronze, rest grey.
+/// Medal colours for the placement strip / bars: 1st gold, 2nd silver, 3rd bronze, 4th the green of
+/// `placement_color` (still a top 4, so it must not look like a loss), 5th–8th grey.
 pub(crate) fn medal_color(placement: u8) -> Hsla {
     rgb(match placement {
         1 => 0xe0a422,
         2 => 0xaab4be,
         3 => 0xc07a45,
+        4 => 0x2fa866,
         _ => 0x7d8790,
     })
     .into()
@@ -154,6 +156,13 @@ mod tests {
     #[test]
     fn lp_inside_division() {
         assert_eq!((lp_in_division(1471), lp_in_division(3574), lp_in_division(1400)), (71, 774, 0));
+    }
+
+    #[test]
+    fn fourth_place_does_not_look_like_a_loss() {
+        assert_eq!(medal_color(4), placement_color(4));
+        assert_ne!(medal_color(4), medal_color(5));
+        assert_eq!(medal_color(5), medal_color(8));
     }
 
     #[test]

@@ -43,6 +43,8 @@ impl PlayerScreen {
         self.request_id += 1;
         let request_id = self.request_id;
         self.state = LookupState::Loading;
+        // Its match list is gone: an open match would be an invisible modal that swallows "back".
+        self.expanded = None;
         cx.notify();
         let task = cx.background_spawn(async move {
             fetch_profile(region, &riot_id, &set_name, force)

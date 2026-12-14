@@ -15,8 +15,9 @@ mod start_menu_row;
 
 use crate::comp_view_parts::new_search_input;
 use crate::hotkey_binding::{HotkeyAction, HotkeyPrefs};
-use crate::design_tokens::{radius, text_size, tokens};
-use crate::ui::ui_button::{ButtonSize, IconButtonVariant, button_icon, ui_icon_button};
+use crate::design_tokens::{radius, tokens};
+use crate::ui::ui_button::button_icon;
+use crate::ui::ui_modal::{ModalSize, modal_close_button, modal_header, modal_panel, modal_title};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -61,7 +62,7 @@ impl SettingsSection {
         match self {
             SettingsSection::Appearance => "sun",
             SettingsSection::Account => "user",
-            SettingsSection::Ai => "sparkles",
+            SettingsSection::Ai => "chat",
             SettingsSection::Shortcuts => "key",
             SettingsSection::Data => "folder",
         }
@@ -217,16 +218,8 @@ impl SettingsView {
 
 impl Render for SettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tk = tokens(cx);
-        let header = h_flex()
-            .flex_none()
-            .h(px(48.))
-            .px(px(16.))
-            .items_center()
-            .border_b_1()
-            .border_color(tk.border)
-            .child(div().flex_1().text_size(px(text_size::headline())).font_weight(FontWeight::SEMIBOLD).child("Cài đặt"))
-            .child(ui_icon_button("settings-close", "close", IconButtonVariant::Ghost, ButtonSize::Sm, false, false, cx).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Close))));
+        let close = modal_close_button("settings-close", cx).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Close)));
+        let header = modal_header(None, modal_title("Cài đặt"), None, None, close, cx);
         let body = match self.section {
             SettingsSection::Appearance => self.appearance(cx),
             SettingsSection::Account => self.account(cx),
@@ -234,23 +227,10 @@ impl Render for SettingsView {
             SettingsSection::Shortcuts => self.shortcuts(cx),
             SettingsSection::Data => self.data(cx),
         };
-        v_flex()
-            .id("settings-panel")
+        // Fixed height: the sections differ a lot in length.
+        modal_panel("settings-panel", ModalSize::Medium, cx)
             .track_focus(&self.focus)
-            .w(px(780.))
-            .max_w(relative(0.94))
             .h(px(560.))
-            .max_h(relative(0.9))
-            .overflow_hidden()
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(tk.border_strong)
-            .bg(tk.surface_raised)
-            .text_color(tk.text)
-            .shadow_lg()
-            // Presses inside never count as a scrim click.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, _, cx| cx.stop_propagation())
             .child(header)
             .child(
                 h_flex()

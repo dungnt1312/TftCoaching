@@ -9,6 +9,7 @@ use crate::design_tokens::{text_size, tokens};
 use crate::game_icons::{IconKind, game_icon_card};
 use super::comp_detail_view::CompDetailView;
 use crate::ui::ui_button::button_icon;
+use crate::ui::ui_layout::section_title;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -19,7 +20,6 @@ use tft_core::meta_snapshot::{MetaComp, MetaSnapshot};
 const STEP_LEVELS: std::ops::RangeInclusive<u8> = 4..=9;
 /// Averages below this many rerolls are noise at that level and are not shown.
 const MIN_REROLLS_SHOWN: f64 = 0.5;
-const STEP_W: f32 = 54.;
 const PRIORITY_ICON: f32 = 30.;
 
 /// "lvl 6" (reroll level) → "Cấp 6"; "Fast 8" and others as the row chip says them.
@@ -43,23 +43,19 @@ pub fn step_rerolls(d: &CompDetails, level: u8) -> Option<String> {
 impl CompDetailView {
     pub(crate) fn render_options_sidebar(&self, snapshot: &MetaSnapshot, comp: &MetaComp, d: &CompDetails, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
-        let heading = |text: String| div().text_size(px(text_size::body())).font_weight(FontWeight::SEMIBOLD).text_color(tk.text_secondary).child(text);
-        let mut root = v_flex().flex_none().w(px(SIDEBAR_W)).items_center().gap(px(10.)).pl(px(14.)).border_l_1().border_color(tk.border);
-        root = root.child(heading("Bố Trí Đội Hình".into())).child(render_hex_board(snapshot, comp, d, SIDEBAR_W - 20., false, cx));
+        // Heading close to its content, sections further apart.
+        let block = |title: &str, note: Option<SharedString>| v_flex().flex_none().gap(px(8.)).child(section_title(title.to_string(), note, cx));
+        let mut root = v_flex().flex_none().w(px(SIDEBAR_W)).gap(px(16.));
+        root = root.child(block("Bố Trí Đội Hình", None).child(render_hex_board(snapshot, comp, d, SIDEBAR_W, false, cx)));
 
-        let title = match comp.levelling.as_deref().map(levelling_title).filter(|l| !l.is_empty()) {
-            Some(label) => div().flex().gap(px(4.)).text_size(px(text_size::body())).text_color(tk.text_secondary).child("Lên Cấp:").child(div().font_weight(FontWeight::BOLD).text_color(tk.text).child(label)),
-            None => heading("Lên Cấp".into()),
-        };
-        root = root.child(title);
+        let levels = block("Lên Cấp", comp.levelling.as_deref().map(levelling_title).filter(|l| !l.is_empty()).map(Into::into));
         if d.level_timings.is_empty() {
-            root = root.child(muted("Chưa có dữ liệu nhịp lên cấp.", cx));
+            root = root.child(levels.child(muted("Chưa có dữ liệu nhịp lên cấp.", cx)));
         } else {
             let column = |level: u8| {
                 let rerolls = step_rerolls(d, level);
                 v_flex()
-                    .flex_none()
-                    .w(px(STEP_W))
+                    .flex_1()
                     .items_center()
                     .gap(px(1.))
                     .child(div().text_size(px(text_size::caption())).font_weight(FontWeight::BOLD).child(format!("Cấp {level}")))
@@ -76,12 +72,12 @@ impl CompDetailView {
                             .children(rerolls),
                     )
             };
-            root = root.child(h_flex().flex_none().children(STEP_LEVELS.map(column)));
+            root = root.child(levels.child(h_flex().flex_none().children(STEP_LEVELS.map(column))));
         }
 
         let priority = snapshot.component_priority(comp);
         if !priority.is_empty() {
-            root = root.child(heading("Ưu Tiên Vòng Đi Chợ".into())).child(h_flex().flex_wrap().justify_center().items_center().gap(px(3.)).children(priority.iter().enumerate().flat_map(|(i, (item, count))| {
+            root = root.child(block("Ưu Tiên Vòng Đi Chợ", None).child(h_flex().flex_wrap().items_center().gap(px(4.)).children(priority.iter().enumerate().flat_map(|(i, (item, count))| {
                 let icon = div()
                     .relative()
                     .flex_none()
@@ -102,7 +98,7 @@ impl CompDetailView {
                     );
                 let sep = (i + 1 < priority.len()).then(|| div().flex_none().text_color(tk.text_tertiary).child("›"));
                 std::iter::once(icon.into_any_element()).chain(sep.map(IntoElement::into_any_element))
-            })));
+            }))));
         }
         root
     }

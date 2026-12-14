@@ -134,7 +134,7 @@ pub fn result_card(snapshot: &MetaSnapshot, m: &CompMatch, cx: &App) -> Stateful
             h_flex()
                 .items_center()
                 .gap(px(10.))
-                .child(tier_badge(comp.tier, 26.))
+                .child(tier_badge(comp.tier, 26., cx))
                 .child(div().min_w_0().flex_1().font_weight(FontWeight::SEMIBOLD).child(comp.title.clone()))
                 .child(
                     div()

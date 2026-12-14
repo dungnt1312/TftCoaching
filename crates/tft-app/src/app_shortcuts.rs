@@ -87,7 +87,7 @@ pub fn on_root_actions(root: Stateful<Div>, cx: &mut Context<AppRoot>) -> Statef
         .on_action(cx.listener(|r, _: &ToggleChat, window, cx| r.toggle_chat(window, cx)))
         .on_action(cx.listener(|r, _: &TogglePin, window, cx| r.toggle_pin(window, cx)))
         .on_action(cx.listener(|r, _: &RefreshData, window, cx| r.refresh(true, window, cx)))
-        // Esc: the topmost layer first (quick search › playbook modal › builder modal › the comps page's own
+        // Esc: the topmost layer first (quick search › playbook modal › builder modal › open match / augment › the comps page's own
         // dropdowns), wherever the keyboard focus is.
         .on_action(cx.listener(|r, _: &CloseOverlays, window, cx| {
             if r.close_quick_search_if_open(window, cx) {
@@ -99,6 +99,8 @@ pub fn on_root_actions(root: Stateful<Div>, cx: &mut Context<AppRoot>) -> Statef
                 r.close_playbook(true, window, cx);
             } else if r.builder_open {
                 r.close_builder(true, window, cx);
+            } else if r.screens.close_page_modal(r.page, window, cx) {
+                // The open match / augment was the topmost layer.
             } else if r.page == crate::app_navigation::Page::Comps {
                 r.screens.comps.update(cx, |c, cx| {
                     c.close_topmost_layer(cx);

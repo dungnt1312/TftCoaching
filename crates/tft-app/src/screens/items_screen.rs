@@ -328,7 +328,7 @@ impl ItemsScreen {
     fn header_cell(&self, label: &str, w: f32, key: Option<SortKey>, cx: &mut Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
         let active = key.is_some() && key == Some(self.sort);
-        let arrow = if active { if self.asc { " ▲" } else { " ▼" } } else { "" };
+        let arrow = active.then(|| crate::ui::ui_table_sort::sort_arrow(self.asc));
         Self::cell(w)
             .id(SharedString::from(format!("item-th-{label}")))
             .text_size(px(text_size::caption()))
@@ -340,7 +340,8 @@ impl ItemsScreen {
                     cx.notify();
                 }))
             })
-            .child(format!("{label}{arrow}"))
+            .child(label.to_string())
+            .children(arrow)
     }
 
     fn render_row(&self, snapshot: &MetaSnapshot, row: &Row, cols: Columns, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -349,7 +350,6 @@ impl ItemsScreen {
         let id = row.id.clone();
         let num = |w: f32, text: Option<String>| Self::cell(w).text_size(px(text_size::body())).child(text.unwrap_or_else(|| "—".into()));
         let st = row.stat.as_ref();
-        let badge = div().flex_none().w(px(24.)).h(px(22.)).flex().items_center().justify_center().rounded(px(radius::MD)).text_size(px(text_size::caption())).font_weight(FontWeight::BOLD);
         let line = h_flex()
             .id(SharedString::from(format!("item-row-{}", row.id)))
             .items_center()
@@ -369,8 +369,8 @@ impl ItemsScreen {
                 cx.notify();
             }))
             .child(match st {
-                Some(s) => badge.bg(s.tier.color()).text_color(rgb(0x1a1a1a)).child(s.tier.letter()),
-                None => badge.text_color(tk.text_secondary).child("—"),
+                Some(s) => crate::ui::ui_badges::ui_grade_mark(s.tier.letter(), s.tier.color(), cx),
+                None => crate::ui::ui_badges::ui_grade_mark("—", tk.text_secondary, cx),
             })
             .child(
                 Self::cell(0.).child(game_icon_card(snapshot, IconKind::Item, &row.id, 32., "item-row", cx)).child(with_card(

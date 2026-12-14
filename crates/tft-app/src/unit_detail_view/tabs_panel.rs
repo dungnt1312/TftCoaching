@@ -130,7 +130,7 @@ impl UnitDetailView {
                 .rounded(px(radius::MD))
                 .when(i % 2 == 1, |d| d.bg(tk.surface_subtle))
                 .child(build_cell)
-                .child(div().w(px(34.)).flex_none().flex().justify_end().child(letter_badge(r.tier)))
+                .child(div().w(px(34.)).flex_none().flex().justify_end().child(letter_badge(r.tier, cx)))
                 .child(num_cell(62., avg_place(r.avg_place), tk.text))
                 .child(num_cell(66., signed(r.place_change), delta_color(r.place_change * 2., cx)))
                 .child(num_cell(74., pct1(r.win), tk.text))

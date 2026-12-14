@@ -117,6 +117,8 @@ pub struct PlayerScreen {
     expanded: Option<String>,
     /// Focused while the match modal is open, so Esc reaches this page wherever focus was.
     pub(crate) modal_focus: FocusHandle,
+    /// The match `modal_focus` was last given the keyboard for (once per opening).
+    pub(crate) modal_focused_for: Option<String>,
     /// Loaded lobbies by match id (kept while the page lives; also cached on disk).
     details: HashMap<String, DetailState>,
     /// Analysis of the looked-up player per loaded match (cleared on new search / snapshot).
@@ -188,6 +190,7 @@ impl PlayerScreen {
             view_cache: RefCell::default(),
             expanded: None,
             modal_focus: cx.focus_handle(),
+            modal_focused_for: None,
             details: HashMap::new(),
             analyses: HashMap::new(),
             // MetaTFT opens a match on its players list.
@@ -248,20 +251,11 @@ impl PlayerScreen {
 }
 
 impl Render for PlayerScreen {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let Some(snapshot) = self.snapshot.clone() else {
             return div().p(px(24.)).text_color(tk.text_secondary).child("Đang tải dữ liệu...").into_any_element();
         };
-        // An open match is a modal over the page (not an expanded row).
-        let modal = match &self.state {
-            LookupState::Result(profile, ..) => self.render_match_modal(&snapshot, &profile.clone(), cx),
-            _ => None,
-        };
-        // Keyboard into the modal: Esc then closes it even if the click on a row dropped focus.
-        if modal.is_some() && !self.modal_focus.contains_focused(window, cx) {
-            window.focus(&self.modal_focus, cx);
-        }
         let body = match &self.state {
             LookupState::Idle => div()
                 .p(px(12.))
@@ -278,24 +272,6 @@ impl Render for PlayerScreen {
         div()
             .relative()
             .size_full()
-            // Esc closes the open match (focus sits in the modal while it is shown).
-            .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                if ev.keystroke.key == "escape" && this.expanded.is_some() {
-                    this.close_match(window, cx);
-                    cx.stop_propagation();
-                }
-                // ← / → step through the rounds of "Chi tiết vòng" (Alt+← stays "back").
-                let arrow = match ev.keystroke.key.as_str() {
-                    "left" => Some(false),
-                    "right" => Some(true),
-                    _ => None,
-                };
-                if let Some(forward) = arrow.filter(|_| !ev.keystroke.modifiers.modified() && this.modal_focus.contains_focused(window, cx)) {
-                    if this.step_round(forward, cx) {
-                        cx.stop_propagation();
-                    }
-                }
-            }))
             .child(
                 v_flex()
                     .size_full()
@@ -312,7 +288,6 @@ impl Render for PlayerScreen {
                             .child(body),
                     ),
             )
-            .children(modal)
             .into_any_element()
     }
 }

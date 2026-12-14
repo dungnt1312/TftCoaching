@@ -3,7 +3,7 @@
 //! prefs and applied at start-up.
 
 use crate::app_root::AppRoot;
-use crate::design_tokens::{HEADER_H, text_size, tokens};
+use crate::design_tokens::text_size;
 use crate::settings_view::{SettingsEvent, SettingsSection, SettingsView};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
@@ -68,24 +68,13 @@ impl AppRoot {
         cx.refresh_windows();
     }
 
-    /// Scrim (below the title bar) + centred window, or nothing.
+    /// Scrim + centred window, or nothing.
     pub(crate) fn render_settings(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.settings_open {
             return None;
         }
         Some(
-            div()
-                .id("settings-scrim")
-                .absolute()
-                .top(px(HEADER_H))
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(tokens(cx).scrim)
-                .occlude()
+            crate::ui::ui_modal::modal_layer("settings-scrim", cx)
                 .on_click(cx.listener(|root, _, window, cx| root.close_settings(window, cx)))
                 .child(self.settings.clone())
                 .into_any_element(),

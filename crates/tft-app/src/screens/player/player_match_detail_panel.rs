@@ -108,7 +108,7 @@ impl PlayerScreen {
         let match_id = m.match_id.as_str();
         let tab = self.shown_detail_tab(m);
         if tab.needs_recording() {
-            return div().p(px(16.)).child(self.render_round_tab(snapshot, m, tab, cx)).into_any_element();
+            return div().p(px(crate::ui::ui_modal::MODAL_PAD_X)).child(self.render_round_tab(snapshot, m, tab, cx)).into_any_element();
         }
         let body = match self.details.get(match_id) {
             None | Some(DetailState::Loading) => div().text_color(tk.text_secondary).child("Đang tải phòng đấu...").into_any_element(),
@@ -122,7 +122,7 @@ impl PlayerScreen {
                 }
             }
         };
-        div().p(px(16.)).child(body).into_any_element()
+        div().p(px(crate::ui::ui_modal::MODAL_PAD_X)).child(body).into_any_element()
     }
 }
 
@@ -183,7 +183,7 @@ fn render_analysis(snapshot: &MetaSnapshot, detail: &MatchDetail, a: &MatchAnaly
                         .items_center()
                         .justify_center()
                         .rounded(px(9.))
-                        .bg(color.opacity(0.16))
+                        .bg(tk.fill_secondary)
                         .text_color(color)
                         .child(button_icon(icon, 11.)),
                 )
@@ -234,7 +234,7 @@ fn render_analysis(snapshot: &MetaSnapshot, detail: &MatchDetail, a: &MatchAnaly
                             .px(px(6.))
                             .py(px(1.))
                             .rounded(px(radius::MD))
-                            .bg(tone.opacity(0.16))
+                            .bg(tk.fill_secondary)
                             .text_color(tone)
                             .text_size(px(text_size::micro()))
                             .font_weight(FontWeight::SEMIBOLD)

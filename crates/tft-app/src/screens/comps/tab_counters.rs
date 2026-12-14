@@ -49,7 +49,7 @@ impl CompDetailView {
                     .cursor_pointer()
                     .hover(|s| s.bg(tk.hover))
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(super::comp_detail_view::CompDetailEvent::OpenComp(id.clone()))))
-                    .child(tier_badge(comp.tier, 22.))
+                    .child(tier_badge(comp.tier, 22., cx))
                     .child(div().flex_1().min_w_0().child(comp.title.clone()))
                     .child(div().text_size(px(text_size::caption())).text_color(if c.place_change > 0. { tk.danger } else { tk.success }).child(format!("{:+.2} hạng", c.place_change)))
                     .child(muted(format!("giống {}", pct(c.similarity)), cx)),

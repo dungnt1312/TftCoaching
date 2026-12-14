@@ -1,5 +1,6 @@
 //! App buttons, compact and light (Lens skin): Sm 24px / Md 28px, radius 6, 12/13 medium labels.
-//! - Primary: accent fill, the one main action of a view (Tìm, Lưu, Triển khai).
+//! - Primary: neutral fill + line, the one main action of a view (Lưu, Gửi). No accent-filled buttons:
+//!   the accent only marks what is selected.
 //! - Secondary: outlined (1px line on the page), plain actions (Thử lại, Xem thêm, Làm mới).
 //! - Selected: the active option of a toggle group (tabs, regions, windows, filters): accent text +
 //!   accent line on `selected`, the same look as the comps filter chips. Inactive options use Secondary.
@@ -8,7 +9,7 @@
 //! (sm 24px / 16px).
 //!
 //! App standard: every action button leads with a small icon (`button_icon`, 13px in Sm, 15px in Md)
-//! before its label; compact header/toolbar actions are icon-only ghost buttons with a tooltip.
+//! before its label; compact header/toolbar actions are icon-only ghost buttons (16px icon) with a tooltip.
 //! Toggle options stay text-only: `Selected` when active, `Secondary` otherwise.
 
 use crate::app_assets::AppIcon;
@@ -46,7 +47,7 @@ pub fn ui_button(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonS
     let clear = transparent_black();
     // (fill, line, text); every variant draws a 1px line so sizes match side by side.
     let (bg, line, fg) = match variant {
-        ButtonVariant::Primary => (tk.fb_blue, tk.fb_blue, tk.white),
+        ButtonVariant::Primary => (tk.fill_secondary, tk.fill_pressed, tk.text),
         ButtonVariant::Secondary => (clear, tk.border, tk.text),
         ButtonVariant::Selected => (tk.selected, tk.accent_text, tk.accent_text),
         ButtonVariant::Ghost => (clear, clear, tk.text),
@@ -74,7 +75,7 @@ pub fn ui_button(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonS
         .when(disabled, |d| d.opacity(DISABLED_OPACITY))
         .when(!disabled, |d| {
             d.cursor_pointer().hover(move |s| match variant {
-                ButtonVariant::Primary => s.bg(tk.fb_blue_hover).border_color(tk.fb_blue_hover),
+                ButtonVariant::Primary => s.bg(tk.fill_pressed),
                 ButtonVariant::Secondary => s.bg(tk.hover).border_color(tk.fill_pressed),
                 ButtonVariant::Selected => s.bg(tk.fill_pressed),
                 ButtonVariant::Ghost | ButtonVariant::Danger => s.bg(tk.fill_secondary),
@@ -131,7 +132,10 @@ pub fn ui_icon_button(
         .when(!disabled, |d| {
             d.cursor_pointer().hover(move |s| {
                 let s = if secondary { s.bg(tk.fill_pressed) } else { s };
-                if danger { s } else { s.text_color(tk.text_secondary) }
+                // Ghost icons get the ghost buttons' hover fill: small ones are already
+                // `text_secondary`, so a colour change alone showed nothing.
+                let s = if secondary { s } else { s.bg(tk.fill_secondary) };
+                if danger { s } else { s.text_color(tk.text) }
             })
         })
 }

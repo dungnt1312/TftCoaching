@@ -110,27 +110,27 @@ impl AppRoot {
                     .child(
                         ui_button("chat-toggle", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
                             .when(self.prefs.chat_open, |d| d.text_color(tk.accent_text).bg(tk.fill_secondary))
-                            .child(button_icon("sparkles", 16.))
+                            .child(button_icon("chat", 16.))
                             .tooltip(tip("Trợ lý AI (Ctrl+L)"))
                             .on_click(cx.listener(|root, _, window, cx| root.toggle_chat(window, cx))),
                     )
                     .child(
                         ui_button("pin", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
                             .when(self.pinned, |d| d.text_color(tk.accent_text).bg(tk.fill_secondary))
-                            .child(button_icon("pushpin", 15.))
+                            .child(button_icon("pushpin", 16.))
                             .tooltip(tip("Ghim cửa sổ luôn nằm trên (Ctrl+P)"))
                             .on_click(cx.listener(|root, _, window, cx| root.toggle_pin(window, cx))),
                     )
                     .child(
                         ui_button("refresh", ButtonVariant::Ghost, ButtonSize::Sm, true, self.refreshing, cx)
-                            .child(button_icon("refresh", 15.))
+                            .child(button_icon("refresh", 16.))
                             .tooltip(tip("Làm mới dữ liệu (Ctrl+R)"))
                             .when(!self.refreshing, |d| d.on_click(cx.listener(|root, _, window, cx| root.refresh(true, window, cx)))),
                     )
                     .child(
                         ui_button("settings", ButtonVariant::Ghost, ButtonSize::Sm, true, false, cx)
                             .when(self.settings_open, |d| d.text_color(tk.accent_text).bg(tk.fill_secondary))
-                            .child(button_icon("settings", 15.))
+                            .child(button_icon("settings", 16.))
                             .tooltip(tip("Cài đặt"))
                             .on_click(cx.listener(|root, _, window, cx| {
                                 if root.settings_open {
