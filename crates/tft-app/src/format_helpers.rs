@@ -14,6 +14,19 @@ pub fn fmt_games(games: f64) -> String {
     }
 }
 
+/// Full game count "876,039" (tables with room for it; a comma, as decimals use a dot).
+pub fn fmt_count(games: u64) -> String {
+    let digits = games.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Rate 0..1 → "58%" (cards, chips).
 pub fn pct(rate: f64) -> String {
     format!("{:.0}%", rate * 100.)
@@ -37,7 +50,12 @@ pub fn place_change(diff: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::place_change;
+    use super::{fmt_count, place_change};
+
+    #[test]
+    fn counts_are_grouped_by_thousands() {
+        assert_eq!([0, 999, 1_000, 876_039, 5_613_375].map(fmt_count), ["0", "999", "1,000", "876,039", "5,613,375"]);
+    }
 
     #[test]
     fn place_change_is_signed_and_never_minus_zero() {

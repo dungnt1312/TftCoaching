@@ -88,6 +88,12 @@ Built, wired, tests green; not yet checked visually in the running app (owner wa
 - "Tình huống" = MetaTFT's Situational rule (augment-named or emblem comps), not "pick rate < 30% of mean".
 - Double Up sends no rank. No snapshot format bump (keeps saved filter + previous-patch baseline): old caches load, old rank floors convert, the new "Tình huống" flags arrive with the next refresh.
 
+## Done 2026-12-14 — Khám phá rebuilt like MetaTFT's Data Explorer
+
+- Fixed: wheel scrolled an inner table and the page at once, and all tables shared one scroll position. The page is now the only scroll area.
+- One search box + a card per condition, results row, 10 tabs of full-width tables with min games / name / cost / item kind filters.
+- Place Change = with vs without; Unit Delta column; frequency bars. Not yet (MetaTFT has them): Collab tab, +1 Traits column on comps, "No items" row, popular filters.
+
 ## Backlog (ideas, not scheduled)
 
 4. **Own stats** — covered by the Player page + AI chat analysis.

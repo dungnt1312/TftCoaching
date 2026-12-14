@@ -97,7 +97,7 @@ our normal User-Agent; every response is `{"data":[{"<key>":id|null,"placement_c
   `recent_matches` (100 recent boards: placement, level, traits, `unit_tier_numitems` = `<unit>_<star>_<nItems>`, `unit_buildNames`; also carries player Riot IDs, which we drop at parse time).
   `unit_builds/<unit>` (rows `<unit>&<item>|<item>|<item>`: item sets of the first unit; HTTP 500 unless that unit is a condition),
   `exact_units_traits2?…&num_unit_slots=<6-11>` (rows `<unit>&…|<trait>_<tier>&…`: exact boards of N units, works with an empty query;
-  parsed in `metatft_explorer_builds_comps.rs`, kept from 0.1% of the games (min 20), most played first, 40 rows max).
+  parsed in `metatft_explorer_builds_comps.rs`, min 20 games, most played first, 100 comps / 150 builds max).
   Splits (`metatft_explorer_splits.rs`, ONE fetched at a time = `ExplorerOptions::split`): `extra_traits` (rows `<trait>-<n>` = n units above the
   active breakpoint, null = none), `server` (rows `VN2`…) and `rank` (rows `GOLD`…/null; uses `StatsFilter::query_all_ranks()`). Server / rank
   also GET the same endpoint without conditions (shared, cached): `popularity` = query share there ÷ overall share (×1 = as common as
@@ -105,21 +105,24 @@ our normal User-Agent; every response is `{"data":[{"<key>":id|null,"placement_c
   Server popularity is dropped when MetaTFT widened the rank filter (baseline is not widened). Rank rows are coloured against
   their own games-weighted average (`rows_avg_place`), not the rank-filtered headline; the AI result flags `all_ranks`.
   `level` (rows `"4"`…`"11"` = player level at the end, low to high, share %, no baseline) is requested without the query's own level condition,
-  so its rows also use their own average (`SplitKind::reference_avg`). `unit_tiers_unique` returns HTTP 500.
+  so its rows are also compared with their own total. `unit_tiers_unique` returns HTTP 500.
 - Client = 7-9 parallel requests (total, units, items, traits, recent, exact comps, the split [+ its baseline], [+ `unit_builds` with a unit]) through
   `get_cached_json` (1 h TTL, ETag); `total` failing = error, a failing table is listed in `ExplorerResult::missing`.
   `fetch_explorer(query, filter, ExplorerOptions { comp_size, split }, force)`; changing board size / split refetches, the rest comes from the disk cache.
-  Breakdown rows under 0.5% of the games (min 20) are dropped; rows already in the query are removed.
+  The page gets every row from 20 games up (it has its own min-games box, default 50); the AI tool and trait detail keep their own floors (0.5% `noise_floor`; 0.1% for builds, boards and +1 traits). Rows already in the query are removed.
+  `filter_adjustment.sample_size` of `total` = games before the conditions (`sample_games`, the % next to the game count).
 - "Đội hình hay gặp" = sample boards grouped into snapshot comps by unit overlap (>= 60% of the comp's units, min 4); it is a sample of 100 boards, not a full distribution.
-- UI: below the 3 breakdowns, "Bộ trang bị của <unit>" (`explorer/explorer_builds_comps_tables.rs`; click = pin the whole set on the unit, duplicates as a copy count via `add_item_set`) and
-  "Đội hình đầy đủ (N tướng)" with 6-11 toggles (units + trait badges, no click), then "Phân tích thêm" (`explorer/explorer_splits_table.rs`)
-  with toggles +1 Tộc hệ / Cấp / Server / Rank (right of the name: share % for +1 / level rows, ×popularity for server / rank). Shared `table_card` / `stat_cells` in `explorer_tables.rs`
-  (column "± Hạng" = row average − the table's reference average, computed from the loaded rows, no extra request).
+- UI = MetaTFT's Data Explorer: ONE scrolling page with the filter card, the results row (conditions, overall numbers, placement bars) and tabs
+  (`ExplorerTab`: Tướng, Trang bị, Bộ trang bị, Tộc hệ, Đội hình, +1 Tộc hệ, Trận gần đây, Server, Rank, Cấp), each one full-width table drawn by the same
+  `explorer_table_rows.rs` (filter + sort) / `explorer_table_view.rs`. Most played first; 60 rows (20 comps / boards), then "Hiện thêm". Opening a split tab sets `ExplorerOptions::split` and fetches it.
+  Never put a scroll area inside this page: GPUI gives a wheel event to every nested scroll area under the cursor, and `overflow_y_scrollbar()` areas created by one call site share
+  a scroll position unless given an `.id` on the returned `Scrollable`. Popups that must scroll (filter search, saved filters) use `.occlude()`.
+- "± Hạng" = MetaTFT's Place Change: average WITH the row minus average of the query's boards WITHOUT it (`ExplorerStats::change_vs_rest`, from placement counts; "—" when every board has it).
+  Level / rank rows compare with the sum of their own rows. "So với thường" (units) = average here minus the unit's overall average (`unit_stats`), MetaTFT's Unit Delta.
 - Saved filters (`explorer_bookmarks_store.rs`, `explorer/explorer_bookmarks_panel.rs`): button "Bộ lọc đã lưu" = named bookmarks (max 50, same name overwrites, blank name = the conditions as text) and the last 10
   filter sets that loaded (a set that only extends the newest one replaces it), in `%APPDATA%\TftCoaching\explorer-bookmarks.json`. Written with `write_file_atomic`; bad entries are dropped one by one, a non-JSON file is kept as `.json.bad`.
-- UI: query chips (click "Có" / "Không có" = flip, click a unit chip = cycle star), picker (options in `explorer_picker_options.rs`) (accent-insensitive `text_search`), clickable breakdown rows, 350 ms debounce, work on the background executor, stale responses dropped by `request_id`.
-- Dev: `TFT_EXPLORER_SPLIT=extra_traits|level|server|rank`; `capture-offscreen.ps1 -WheelX 906` scrolls the page on its outer scrollbar
-  (the default x lands in an inner table, which swallows the wheel). `TFT_EXPLORER_QUERY=unit:DA_Jhin19:2,item:DA_InfinityEdge@DA_Jhin19,trait:DA_Virtuosos19:2,level:9` (`unit:<id>:<minStar>:<minItems>`, leading `!` = excluded; preset queries are not recorded as recent), `TFT_EXPLORER_PICKER=unit|item|trait|level|bookmarks` (off-screen captures).
+- Filters: one search box over units, traits, items and levels (`explorer_filter_search.rs`; up to 6 matches also list variants: 3 items, 2★+, 3★, excluded, each breakpoint), then a card per condition (`explorer_filter_cards.rs`: Có / Không có, stars and breakpoints = from here up, click again = exactly; item count, copies, holder) and 3 suggested units. Table rows are clickable too. 350 ms debounce, work on the background executor, stale responses dropped by `request_id`.
+- Dev: `TFT_EXPLORER_TAB=units|items|builds|traits|comps|extra-traits|games|server|rank|level`; `TFT_EXPLORER_QUERY=unit:DA_Jhin19:2,item:DA_InfinityEdge@DA_Jhin19,trait:DA_Virtuosos19:2,level:9` (`unit:<id>:<minStar>:<minItems>`, leading `!` = excluded; preset queries are not recorded as recent), `TFT_EXPLORER_PICKER=search|bookmarks` (off-screen captures).
 - Limits: level cannot be excluded; no augment conditions or stats (project rule); level is one exact value (5-10); items cannot be pinned to a star level; the explorer is current-patch only (`patch=current`).
 
 ## Bảng xếp hạng (`metatft_leaderboard_client.rs`, `screens/leaderboard_screen.rs` + `screens/leaderboard/*`)

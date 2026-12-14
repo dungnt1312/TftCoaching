@@ -13,11 +13,14 @@ use crate::metatft_client::http_client;
 use crate::metatft_explorer_builds_comps::{DEFAULT_COMP_SIZE, parse_exact_comps, parse_unit_builds};
 use crate::metatft_explorer_splits::{SplitKind, parse_extra_traits, parse_group_split};
 use crate::metatft_explorer_query::ExplorerQuery;
-use crate::metatft_explorer_result::{ExplorerResult, parse_boards, parse_breakdown, parse_total, parse_unit_items};
+use crate::metatft_explorer_result::{ExplorerResult, parse_boards, parse_breakdown, parse_sample_games, parse_total, parse_unit_items};
 use anyhow::{Context, Result};
 use serde_json::Value;
 
 const EXPLORER_API: &str = "https://api-hc.metatft.com/tft-explorer-api";
+/// Rows are kept down to the parsers' absolute minimum (20 games), not a share of the query: the page
+/// has its own "min games" box.
+const KEEP_RARE_ROWS: u64 = 0;
 /// One query's responses are reused for an hour (the data moves slowly).
 const TTL_EXPLORER: u64 = 60 * 60 * 1000;
 
@@ -83,9 +86,11 @@ pub fn fetch_explorer(query: &ExplorerQuery, filter: StatsFilter, opts: Explorer
     let split_base = opts.split.has_baseline().then(&mut next);
     let builds = items_unit.as_ref().map(|_| next());
 
-    let (stats, filter_adjusted) = parse_total(&total.context("không tải được thống kê tổng")?)
+    let total = total.context("không tải được thống kê tổng")?;
+    let sample_games = parse_sample_games(&total);
+    let (stats, filter_adjusted) = parse_total(&total)
         .context("MetaTFT trả về dữ liệu tổng không đúng định dạng (có thể đã đổi API)")?;
-    let mut result = ExplorerResult { stats, filter_adjusted, comp_size, split: opts.split, ..Default::default() };
+    let mut result = ExplorerResult { stats, sample_games, filter_adjusted, comp_size, split: opts.split, ..Default::default() };
     // A failed secondary table is logged, listed in `missing` and left empty.
     fn ok_or_missing(name: &'static str, value: Result<Value>, missing: &mut Vec<&'static str>) -> Option<Value> {
         value.map_err(|err| {
@@ -95,16 +100,16 @@ pub fn fetch_explorer(query: &ExplorerQuery, filter: StatsFilter, opts: Explorer
         .ok()
     }
     let m = &mut result.missing;
-    result.units = ok_or_missing("tướng", units, m).map(|v| parse_breakdown(&v, "units_unique", stats.games)).unwrap_or_default();
+    result.units = ok_or_missing("tướng", units, m).map(|v| parse_breakdown(&v, "units_unique", KEEP_RARE_ROWS)).unwrap_or_default();
     result.items = ok_or_missing("trang bị", items, m)
         .map(|v| match &items_unit {
-            Some(unit) => parse_unit_items(&v, unit, stats.games),
-            None => parse_breakdown(&v, "items_unique", stats.games),
+            Some(unit) => parse_unit_items(&v, unit, KEEP_RARE_ROWS),
+            None => parse_breakdown(&v, "items_unique", KEEP_RARE_ROWS),
         })
         .unwrap_or_default();
-    result.traits = ok_or_missing("tộc hệ", traits, m).map(|v| parse_breakdown(&v, "traits", stats.games)).unwrap_or_default();
+    result.traits = ok_or_missing("tộc hệ", traits, m).map(|v| parse_breakdown(&v, "traits", KEEP_RARE_ROWS)).unwrap_or_default();
     result.boards = ok_or_missing("đội hình", recent, m).map(|v| parse_boards(&v)).unwrap_or_default();
-    result.exact_comps = ok_or_missing("đội hình đầy đủ", exact, m).map(|v| parse_exact_comps(&v, stats.games)).unwrap_or_default();
+    result.exact_comps = ok_or_missing("đội hình đầy đủ", exact, m).map(|v| parse_exact_comps(&v, KEEP_RARE_ROWS)).unwrap_or_default();
     let base = split_base.and_then(|b| ok_or_missing("so sánh", b, m));
     result.splits = ok_or_missing("phân tích thêm", split, m)
         .map(|v| match opts.split {
@@ -118,7 +123,7 @@ pub fn fetch_explorer(query: &ExplorerQuery, filter: StatsFilter, opts: Explorer
         result.splits.iter_mut().for_each(|r| r.popularity = None);
     }
     if let (Some(unit), Some(builds)) = (&items_unit, builds) {
-        result.builds = ok_or_missing("bộ trang bị", builds, m).map(|v| parse_unit_builds(&v, unit, stats.games)).unwrap_or_default();
+        result.builds = ok_or_missing("bộ trang bị", builds, m).map(|v| parse_unit_builds(&v, unit, KEEP_RARE_ROWS)).unwrap_or_default();
     }
     result.items_on = items_unit;
     // The query's own conditions are always 100% (0% when excluded): not "add more" suggestions.

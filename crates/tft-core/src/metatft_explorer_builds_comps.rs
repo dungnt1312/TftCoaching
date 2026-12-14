@@ -17,8 +17,8 @@ pub const DEFAULT_COMP_SIZE: u8 = 8;
 /// Exact comps / builds split the query's games thinly: keep rows from 0.1% of them (min 20).
 const MIN_ROW_SHARE: f64 = 0.001;
 const MIN_ROW_GAMES: u64 = 20;
-const MAX_BUILDS: usize = 40;
-const MAX_COMPS: usize = 40;
+const MAX_BUILDS: usize = 150;
+const MAX_COMPS: usize = 100;
 
 /// One item set of the builds unit (1-3 items, as recorded at the end of the game).
 #[derive(Debug, Clone, PartialEq)]

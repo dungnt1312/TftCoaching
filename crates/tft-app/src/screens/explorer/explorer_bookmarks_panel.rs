@@ -1,4 +1,4 @@
-//! "Bộ lọc đã lưu" panel under the query bar: save the current conditions under a name, load or
+//! "Bộ lọc đã lưu" panel under the filter search box: save the current conditions under a name, load or
 //! delete a saved set, and the last filter sets that loaded ("Gần đây"). Kept on disk by
 //! `explorer_bookmarks_store`.
 
@@ -19,7 +19,7 @@ impl ExplorerScreen {
     pub(crate) fn toggle_bookmarks(&mut self, cx: &mut Context<Self>) {
         self.bookmarks_open = !self.bookmarks_open;
         self.bookmark_notice = None;
-        self.picker = None;
+        self.filter_search.open = false;
         cx.notify();
     }
 
@@ -102,6 +102,8 @@ impl ExplorerScreen {
         Some(
             v_flex()
                 .flex_none()
+                // Its list scrolls inside the scrolling page: keep the wheel to the panel.
+                .occlude()
                 .gap(px(8.))
                 .p(px(10.))
                 .rounded(px(radius::LG))

@@ -12,13 +12,13 @@ fn fixture() -> Value {
 fn extra_traits_split_id_and_spare_count() {
     let f = fixture();
     let rows = parse_extra_traits(&f["et"], 360_000);
-    // Arcanist +2 (133 games) and +3 (1 game) are under the 0.1% threshold (360).
-    assert_eq!(rows.len(), 2);
+    // Arcanist +3 (1 game) is under the 20-game minimum; the 133-game row stays whatever the query's size.
+    assert_eq!(rows.len(), 3);
     assert_eq!((rows[0].key.as_deref(), rows[0].extra), (None, 0), "no spare unit = most played");
     assert_eq!((rows[1].key.as_deref(), rows[1].extra), (Some("DA_Hitmaker19"), 1));
     assert!(rows[1].stats.avg_place < rows[0].stats.avg_place);
     assert!(rows.iter().all(|r| r.popularity.is_none()));
-    assert_eq!(parse_extra_traits(&f["et"], 1_000).len(), 3, "small query keeps the 133-game row");
+    assert!((rows[2].share - 133. / 360_000.).abs() < 1e-9);
 }
 
 #[test]
@@ -81,9 +81,6 @@ fn levels_go_low_to_high_and_ignore_the_level_condition() {
     q.level = Some(9);
     assert_eq!(*SplitKind::Level.query(&q), without_level);
     assert_eq!(*SplitKind::Server.query(&q), q);
-    // Compared with the average over every level, not the level 9 headline.
-    assert_eq!(SplitKind::Level.reference_avg(&rows, 3.), rows_avg_place(&rows).unwrap());
-    assert_eq!(SplitKind::ExtraTraits.reference_avg(&rows, 3.), 3.);
 }
 
 #[test]

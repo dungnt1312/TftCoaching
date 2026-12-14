@@ -1,7 +1,8 @@
 //! Dev aid for off-screen screenshots: `TFT_EXPLORER_QUERY` presets the query, comma separated
 //! `unit:<id>[:<minStar>[:<minItems>]]`, `item:<id>[@<unitId>]`, `trait:<id>[:<minTier>]`,
 //! `level:<n>`; a leading `!` (`!unit:…`, not for level) excludes it.
-//! `TFT_EXPLORER_PICKER=unit|item|trait|level|bookmarks` opens that picker / panel.
+//! `TFT_EXPLORER_PICKER=search|bookmarks` opens the filter search list / saved filters,
+//! `TFT_EXPLORER_TAB=units|items|builds|traits|comps|extra-traits|games|server|rank|level` a result tab.
 
 use tft_core::meta_snapshot::MetaSnapshot;
 use tft_core::metatft_explorer_query::{ExplorerQuery, ItemCond, TraitCond, UnitCond};

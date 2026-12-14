@@ -11,7 +11,7 @@ use crate::metatft_explorer_builds_comps::{COMP_SIZES, DEFAULT_COMP_SIZE};
 use crate::metatft_explorer_client::{ExplorerOptions, fetch_explorer};
 use crate::metatft_explorer_splits::SplitKind;
 use crate::metatft_explorer_query::ExplorerQuery;
-use crate::metatft_explorer_result::{ExplorerResult, ExplorerStats, comps_of_boards};
+use crate::metatft_explorer_result::{ExplorerResult, ExplorerStats, comps_of_boards, noise_floor};
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 
@@ -116,6 +116,7 @@ fn split_json(s: &MetaSnapshot, result: &ExplorerResult) -> Value {
     let rows: Vec<Value> = result
         .splits
         .iter()
+        .filter(|r| result.split != SplitKind::ExtraTraits || r.stats.games >= result.stats.games / 1000)
         .take(if result.split == SplitKind::ExtraTraits { ROWS } else { 16 })
         .map(|r| {
             let name = match (result.split, &r.key) {
@@ -146,13 +147,18 @@ fn split_json(s: &MetaSnapshot, result: &ExplorerResult) -> Value {
 
 /// The page's result, trimmed and named for the model.
 pub fn result_json(s: &MetaSnapshot, result: &ExplorerResult) -> Value {
+    // Rows are best placement first: without a floor, rare flukes would fill the list.
+    let floor = noise_floor(result.stats.games);
     let named = |rows: &[crate::metatft_explorer_result::BreakdownRow], name: &dyn Fn(&str, u8) -> String| -> Vec<Value> {
-        rows.iter().take(ROWS).map(|r| with_stats(json!({"name": name(&r.id, r.tier)}), &r.stats)).collect()
+        rows.iter().filter(|r| r.stats.games >= floor).take(ROWS).map(|r| with_stats(json!({"name": name(&r.id, r.tier)}), &r.stats)).collect()
     };
-    let builds: Vec<Value> = result.builds.iter().take(ROWS).map(|b| with_stats(json!({"items": b.items.iter().map(|i| s.item_name(i)).collect::<Vec<_>>()}), &b.stats)).collect();
+    // Item sets and exact boards split the games thinly: keep 0.1% of them.
+    let thin_floor = (result.stats.games / 1000).max(20);
+    let builds: Vec<Value> = result.builds.iter().filter(|b| b.stats.games >= thin_floor).take(ROWS).map(|b| with_stats(json!({"items": b.items.iter().map(|i| s.item_name(i)).collect::<Vec<_>>()}), &b.stats)).collect();
     let exact: Vec<Value> = result
         .exact_comps
         .iter()
+        .filter(|c| c.stats.games >= thin_floor)
         .take(ROWS)
         .map(|c| {
             let mut traits: Vec<&(String, u8)> = c.traits.iter().collect();

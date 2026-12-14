@@ -16,6 +16,8 @@ use anyhow::{Context, Result, bail};
 
 const STAT_API: &str = "https://api-hc.metatft.com/tft-stat-api";
 const TTL_TRAIT_DETAIL: u64 = 60 * 60 * 1000;
+/// Item rows kept (best placement first).
+const MAX_ITEMS: usize = 60;
 
 /// `…/trait_detail?<global filter>&trait=<id>[_<breakpoint index>]` (no index = every breakpoint).
 pub fn detail_url(trait_id: &str, tier: Option<u8>, filter: &StatsFilter) -> String {
@@ -40,7 +42,11 @@ pub fn fetch_trait_detail(trait_id: &str, tier: Option<u8>, tiers: u8, filter: S
     let detail: RawTraitDetail = get_cached_json(&client, &detail_url(trait_id, tier, &filter), TTL_TRAIT_DETAIL, force).context("không tải được thống kê tộc/hệ")?;
     let games = detail.overall.first().map_or(0, |o| o.places.iter().sum());
     let items = get_cached_json::<serde_json::Value>(&client, &items_url(trait_id, tier, tiers, &filter), TTL_TRAIT_DETAIL, force)
-        .map(|value| parse_breakdown(&value, "items_unique", games))
+        .map(|value| {
+            let mut items = parse_breakdown(&value, "items_unique", games);
+            items.truncate(MAX_ITEMS);
+            items
+        })
         .map_err(|err| eprintln!("trait detail items {trait_id}: {err:#}"))
         .ok();
     Ok(TraitDetailRaw { detail, items })

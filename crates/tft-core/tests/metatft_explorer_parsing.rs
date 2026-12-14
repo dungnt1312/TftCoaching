@@ -200,3 +200,35 @@ fn item_sets_pin_duplicates_as_copy_counts() {
     q.add_item("DA_Deathblade", Some("DA_Jhin19")); // existing pair: count kept
     assert_eq!(q.items[0].count, 2);
 }
+
+#[test]
+fn place_change_compares_with_the_boards_without_the_row() {
+    // Live rows of 2026-12-14: Leona rows of a Dr. Mundo query (Platinum+, 3 days).
+    let total = ExplorerStats::from_counts(&[165453, 113358, 104150, 99070, 98113, 99610, 103151, 93092]);
+    let leona = ExplorerStats::from_counts(&[149194, 98106, 91222, 86176, 84207, 84199, 84746, 72491]);
+    let change = leona.change_vs_rest(&total).unwrap();
+    assert!((change + 0.635).abs() < 0.001, "{change}");
+    // A row holding every board has nothing to compare with.
+    assert_eq!(total.change_vs_rest(&total), None);
+    assert_eq!(ExplorerStats::default().change_vs_rest(&total), None);
+    let halves = [leona, ExplorerStats::from_counts(&[16259, 15252, 12928, 12894, 13906, 15411, 18405, 20601])];
+    assert_eq!(ExplorerStats::sum(&halves), total);
+}
+
+#[test]
+fn total_tells_the_games_before_the_conditions() {
+    use tft_core::metatft_explorer_result::parse_sample_games;
+    let value = fixture(r#"{"data":[{"placement_count":[1,1]}],"filter_adjustment":{"override_applied":false,"sample_size":5613375}}"#);
+    assert_eq!(parse_sample_games(&value), Some(5613375));
+    assert_eq!(parse_sample_games(&fixture(r#"{"data":[]}"#)), None);
+}
+
+#[test]
+fn unit_variants_add_up_on_one_condition() {
+    let mut q = ExplorerQuery::default();
+    q.merge_unit(UnitCond::new("J", 2));
+    q.merge_unit(UnitCond { items: Some(3), ..UnitCond::new("J", 1) });
+    assert_eq!(q.units, [UnitCond { items: Some(3), ..UnitCond::new("J", 2) }]);
+    q.merge_unit(UnitCond { excluded: true, ..UnitCond::new("J", 1) });
+    assert_eq!(q.units, [UnitCond { excluded: true, ..UnitCond::new("J", 1) }], "an exclusion replaces the rest");
+}

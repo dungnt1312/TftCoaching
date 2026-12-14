@@ -4,19 +4,20 @@
 
 use super::super::ExplorerScreen;
 use super::ExplorerView;
+use super::explorer_filter_search::Pick;
+use super::explorer_tabs::ExplorerTab;
 use gpui_kit::*;
 use std::rc::Rc;
 use std::time::Duration;
 use tft_core::metatft_explorer_client::fetch_explorer;
 use tft_core::metatft_explorer_query::{ExplorerQuery, UnitCond};
 use tft_core::metatft_explorer_result::comps_of_boards;
-use tft_core::metatft_explorer_splits::SplitKind;
 
 /// Clicks within this window collapse into one request.
 const DEBOUNCE: Duration = Duration::from_millis(350);
 
-/// A condition of the query (one chip).
-#[derive(Clone, Copy)]
+/// A condition of the query (one card).
+#[derive(Clone, Copy, Debug)]
 pub enum Cond {
     Unit(usize),
     Item(usize),
@@ -54,11 +55,69 @@ impl ExplorerScreen {
         }
     }
 
-    /// "Phân tích thêm" split; only the picked one is fetched (the rest come from the cache).
-    pub(crate) fn set_split(&mut self, split: SplitKind, cx: &mut Context<Self>) {
-        if split != self.options.split {
+    /// Opens a result tab. A split tab (+1 / server / rank / level) is fetched when first shown; the
+    /// other tables come back from the disk cache.
+    pub(crate) fn set_tab(&mut self, tab: ExplorerTab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        self.reset_table_search();
+        self.table_changed(cx);
+        if let Some(split) = tab.split().filter(|split| *split != self.options.split) {
             self.options.split = split;
             self.fetch(Duration::ZERO, cx);
+        }
+    }
+
+    /// The row a table search found leaves the table once it is added to the query, and other tabs
+    /// list other things: a kept search text would only show an empty table.
+    fn reset_table_search(&mut self) {
+        self.table_query.clear();
+        self.clear_table_search = true;
+    }
+
+    /// The listed rows changed (tab, tool row filter): start from the first page of rows again.
+    pub(crate) fn table_changed(&mut self, cx: &mut Context<Self>) {
+        self.shown_rows = self.tab.page_rows();
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_cost(&mut self, cost: u8, cx: &mut Context<Self>) {
+        match self.costs.iter().position(|c| *c == cost) {
+            Some(i) => drop(self.costs.remove(i)),
+            None => self.costs.push(cost),
+        }
+        self.table_changed(cx);
+    }
+
+    pub(crate) fn set_search_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.filter_search.open != open {
+            self.filter_search.open = open;
+            cx.notify();
+        }
+    }
+
+    /// A row of the filter search was chosen (click or Enter): add it and empty the box.
+    pub(crate) fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
+        match pick {
+            Pick::Unit(unit) => self.query.merge_unit(unit),
+            Pick::Item(item) if item.excluded => self.query.put_item(item),
+            Pick::Item(item) => self.query.add_item(&item.item, item.on_unit.as_deref()),
+            Pick::Trait(t) => self.query.put_trait(t),
+            Pick::Level(level) => self.query.level = Some(level),
+        }
+        self.filter_search.query.clear();
+        self.search.update(cx, |input, cx| input.set_value("", window, cx));
+        self.query_changed(cx);
+    }
+
+    /// Moves an item condition to another holder (None = anyone). The same item already wanted there
+    /// is replaced rather than listed twice.
+    pub(crate) fn set_item_holder(&mut self, index: usize, holder: Option<String>) {
+        if index < self.query.items.len() {
+            let mut item = self.query.items.remove(index);
+            item.on_unit = holder;
+            self.query.items.retain(|c| !(c.item == item.item && c.on_unit == item.on_unit));
+            let at = index.min(self.query.items.len());
+            self.query.items.insert(at, item);
         }
     }
 
@@ -83,7 +142,7 @@ impl ExplorerScreen {
         self.query_changed(cx);
     }
 
-    /// "Có" ↔ "Không có" of one chip.
+    /// "Có" ↔ "Không có" of one card.
     pub(crate) fn toggle_excluded(&mut self, cond: Cond, cx: &mut Context<Self>) {
         let q = &mut self.query;
         match cond {
@@ -114,17 +173,11 @@ impl ExplorerScreen {
         self.query_changed(cx);
     }
 
-    /// Cycles a unit's star level 1★ → 2★ → 3★ → 1★ (click on the chip); the rest stays.
-    pub(crate) fn cycle_unit_star(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(unit) = self.query.units.get_mut(index) {
-            unit.min_star = unit.min_star % 3 + 1;
-            self.query_changed(cx);
-        }
-    }
-
     pub(crate) fn query_changed(&mut self, cx: &mut Context<Self>) {
-        self.picker = None;
+        self.filter_search.open = false;
         self.bookmarks_open = false;
+        self.reset_table_search();
+        self.shown_rows = self.tab.page_rows();
         self.fetch(DEBOUNCE, cx);
     }
 

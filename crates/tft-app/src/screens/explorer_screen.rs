@@ -1,8 +1,9 @@
 //! "Khám phá" page: MetaTFT-Explorer-like stats for any combination of units (star, item count),
 //! items (optionally on a unit), traits (tier range), each wanted or excluded, and player level,
-//! over the global rank / days filter. Filter sets can be saved and reloaded. Headline numbers + the breakdown tables ("add one more thing") + the comps / boards the
-//! combination appears in. Requests are debounced, run on the background executor and stale
-//! responses are dropped (`explorer/explorer_actions.rs`).
+//! over the global rank / days filter. Filter card, overall numbers, then one full-width table per
+//! tab, all in a single scrolling page (see `explorer/mod.rs`). Filter sets can be saved and
+//! reloaded. Requests are debounced, run on the background executor and stale responses are dropped
+//! (`explorer/explorer_actions.rs`).
 
 #[path = "explorer/mod.rs"]
 mod explorer;
@@ -16,7 +17,8 @@ use crate::ui::ui_feedback::ui_feedback;
 use crate::ui::ui_table_sort::{SortableTables, TableSorts};
 use explorer::ExplorerView;
 use explorer::explorer_dev_query::query_from_env;
-use explorer::explorer_picker::{PickerKind, PickerState};
+use explorer::explorer_filter_search::FilterSearch;
+use explorer::explorer_tabs::{DEFAULT_MIN_GAMES, ExplorerTab};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -24,7 +26,7 @@ use gpui_kit::*;
 use std::rc::Rc;
 use std::time::Duration;
 use tft_core::explorer_bookmarks_store::ExplorerBookmarks;
-use tft_core::meta_snapshot::MetaSnapshot;
+use tft_core::meta_snapshot::{ItemKind, MetaSnapshot};
 use tft_core::meta_stats_filter::StatsFilter;
 use tft_core::metatft_explorer_client::ExplorerOptions;
 use tft_core::metatft_explorer_query::ExplorerQuery;
@@ -38,7 +40,7 @@ pub struct ExplorerScreen {
     /// nothing is requested at app start or while another page is open.
     fetched_filter: Option<StatsFilter>,
     query: ExplorerQuery,
-    /// Board size of "Đội hình đầy đủ" + the picked "Phân tích thêm" split.
+    /// Board size of the comps tab + the split of the last opened split tab.
     options: ExplorerOptions,
     /// Last good result (kept on screen, dimmed, while the next one loads).
     view: Option<Rc<ExplorerView>>,
@@ -48,8 +50,22 @@ pub struct ExplorerScreen {
     request_id: u64,
     /// Pending debounce + fetch; replacing it cancels the older one.
     fetch_task: Option<Task<()>>,
-    picker: Option<PickerState>,
+    /// Filter search box: its input, entries and dropdown.
+    filter_search: FilterSearch,
     search: Entity<InputState>,
+    tab: ExplorerTab,
+    /// Tool row of the table: name search, minimum games, costs, item kind, placement.
+    table_search: Entity<InputState>,
+    table_query: String,
+    /// Empty `table_search` at the next render (needs the window).
+    clear_table_search: bool,
+    min_games: Entity<InputState>,
+    min_games_value: u64,
+    costs: Vec<u8>,
+    item_kind: Option<ItemKind>,
+    placement: Option<u8>,
+    /// Rows drawn so far ("Hiện thêm" adds a page).
+    shown_rows: usize,
     /// Saved + recent filter sets (`explorer-bookmarks.json`) and their panel.
     bookmarks: ExplorerBookmarks,
     bookmarks_open: bool,
@@ -58,7 +74,7 @@ pub struct ExplorerScreen {
     bookmark_notice: Option<SharedString>,
     /// Column order the user picked per table.
     sorts: TableSorts,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 4],
 }
 
 impl SortableTables for ExplorerScreen {
@@ -72,21 +88,35 @@ impl SortableTables for ExplorerScreen {
 
 impl ExplorerScreen {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = new_search_input("Tìm theo tên...", window, cx);
-        let subscription = cx.subscribe(&search, |this, search, event: &InputEvent, cx| match event {
+        let search = new_search_input("Tìm tướng, tộc hệ, trang bị hoặc cấp để thêm điều kiện", window, cx);
+        let on_search = cx.subscribe_in(&search, window, |this, search, event: &InputEvent, window, cx| match event {
             InputEvent::Change => {
-                let text = normalize(&search.read(cx).value());
-                if let Some(p) = &mut this.picker {
-                    p.query = text;
-                }
+                this.filter_search.query = normalize(&search.read(cx).value());
+                this.filter_search.open = !this.filter_search.query.is_empty();
                 cx.notify();
             }
-            InputEvent::PressEnter { .. } => {
-                if let Some(id) = this.picker.as_ref().and_then(|p| p.first_match()) {
-                    this.pick(&id, cx);
+            InputEvent::PressEnter { .. } if this.filter_search.open && !this.filter_search.query.is_empty() => {
+                let first = this.snapshot.as_ref().and_then(|s| this.filter_search.matches(s).into_iter().next());
+                if let Some(cand) = first {
+                    this.pick(cand.pick, window, cx);
                 }
             }
             _ => {}
+        });
+        let table_search = new_search_input("Tìm trong bảng", window, cx);
+        let on_table_search = cx.subscribe(&table_search, |this, input, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.table_query = normalize(&input.read(cx).value());
+                this.table_changed(cx);
+            }
+        });
+        let min_games = cx.new(|cx| InputState::new(window, cx).default_value(DEFAULT_MIN_GAMES.to_string()));
+        let on_min_games = cx.subscribe(&min_games, |this, input, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                // Blank or not a number = no minimum.
+                this.min_games_value = input.read(cx).value().trim().parse().unwrap_or(0);
+                this.table_changed(cx);
+            }
         });
         let bookmark_name = new_search_input("Tên bộ lọc (có thể bỏ trống)", window, cx);
         let save_on_enter = cx.subscribe_in(&bookmark_name, window, |this, _, event: &InputEvent, window, cx| {
@@ -105,14 +135,24 @@ impl ExplorerScreen {
             error: None,
             request_id: 0,
             fetch_task: None,
-            picker: None,
+            filter_search: FilterSearch::default(),
             search,
+            tab: ExplorerTab::default(),
+            table_search,
+            table_query: String::new(),
+            clear_table_search: false,
+            min_games,
+            min_games_value: DEFAULT_MIN_GAMES,
+            costs: Vec::new(),
+            item_kind: None,
+            placement: None,
+            shown_rows: ExplorerTab::default().page_rows(),
             bookmarks: ExplorerBookmarks::load(),
             sorts: TableSorts::default(),
             bookmarks_open: false,
             bookmark_name,
             bookmark_notice: None,
-            _subscriptions: [subscription, save_on_enter],
+            _subscriptions: [on_search, on_table_search, on_min_games, save_on_enter],
         }
     }
 
@@ -120,32 +160,27 @@ impl ExplorerScreen {
         let first = self.snapshot.is_none();
         if first {
             self.query = query_from_env(&snapshot);
-            // Dev aid (screenshots): `TFT_EXPLORER_SPLIT=extra_traits|level|server|rank`.
-            if let Some(split) = std::env::var("TFT_EXPLORER_SPLIT").ok().and_then(|k| tft_core::metatft_explorer_splits::SplitKind::from_key(&k)) {
-                self.options.split = split;
+            // Dev aids (screenshots), see `explorer_dev_query`.
+            if let Some(tab) = std::env::var("TFT_EXPLORER_TAB").ok().and_then(|k| ExplorerTab::from_key(&k)) {
+                self.tab = tab;
+                self.shown_rows = tab.page_rows();
+                self.options.split = tab.split().unwrap_or(self.options.split);
             }
+            let panel = std::env::var("TFT_EXPLORER_PICKER").unwrap_or_default();
+            self.filter_search.open = panel == "search";
+            self.bookmarks_open = panel == "bookmarks";
         }
+        self.filter_search.set_snapshot(&snapshot);
         let filter = snapshot.filter.clone();
-        self.snapshot = Some(snapshot.clone());
-        if first {
-            self.picker = match std::env::var("TFT_EXPLORER_PICKER").as_deref() {
-                Ok("unit") => Some(PickerKind::Unit),
-                Ok("item") => Some(PickerKind::Item),
-                Ok("trait") => Some(PickerKind::Trait),
-                Ok("level") => Some(PickerKind::Level),
-                _ => None,
-            }
-            .map(|kind| PickerState::new(kind, &snapshot, self.query.main_unit()));
-            self.bookmarks_open = std::env::var("TFT_EXPLORER_PICKER").as_deref() == Ok("bookmarks");
-        }
+        self.snapshot = Some(snapshot);
         // Fetching is deferred to the first render after a filter change (see `render`).
         self.filter = Some(filter);
         cx.notify();
     }
 
-    /// Page opened (sidebar, Ctrl+N, "/"): start adding a unit.
+    /// Page opened (sidebar, Ctrl+N, "/"): ready to type a condition.
     pub fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_picker(PickerKind::Unit, window, cx);
+        self.search.read(cx).focus_handle(cx).focus(window, cx);
     }
 
     fn render_header(&self, snapshot: &MetaSnapshot, cx: &App) -> Div {
@@ -172,30 +207,27 @@ impl ExplorerScreen {
         let Some(view) = self.view.clone() else {
             return v_flex().p(px(24.)).text_color(tk.text_secondary).child("Đang tải thống kê từ MetaTFT...");
         };
+        let table = match self.tab {
+            ExplorerTab::Games => self.render_games_tab(snapshot, &view, cx),
+            _ => self.render_table(snapshot, &view.result, cx),
+        };
         v_flex()
             .gap(px(12.))
             .when(self.loading, |d| d.opacity(0.55))
-            .child(self.render_result_header(&view.result, cx))
-            .child(self.render_boards(snapshot, &view, cx))
-            .child(self.render_tables(snapshot, &view.result, cx))
-            .child(
-                gpui_kit::component::h_flex()
-                    .items_start()
-                    .flex_wrap()
-                    .gap(px(12.))
-                    .children(self.render_builds_table(snapshot, &view.result, cx))
-                    .child(self.render_exact_comps_table(snapshot, &view.result, cx))
-                    .child(self.render_splits_table(snapshot, &view.result, cx)),
-            )
+            .child(self.render_result_header(snapshot, &view.result, cx))
+            .child(v_flex().child(self.render_tab_strip(cx)).child(self.render_tool_row(cx)).child(table))
     }
 }
 
 impl Render for ExplorerScreen {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let Some(snapshot) = self.snapshot.clone() else {
             return div().p(px(24.)).text_color(tk.text_secondary).child("Đang tải dữ liệu...").into_any_element();
         };
+        if std::mem::take(&mut self.clear_table_search) {
+            self.table_search.update(cx, |input, cx| input.set_value("", window, cx));
+        }
         // Page is visible: load once per rank/days filter (lazy, like the leaderboard).
         if self.filter.is_some() && self.filter != self.fetched_filter {
             self.fetched_filter = self.filter.clone();
@@ -206,10 +238,18 @@ impl Render for ExplorerScreen {
             .min_h_0()
             .gap(px(10.))
             .child(self.render_header(&snapshot, cx))
-            .child(self.render_query_bar(&snapshot, cx))
-            .children(self.render_picker(&snapshot, cx))
-            .children(self.render_bookmarks_panel(&snapshot, cx))
-            .child(v_flex().id("explorer-body").flex_1().min_h_0().overflow_y_scrollbar().pr(px(crate::ui::ui_layout::SCROLL_GUTTER)).pb(px(12.)).child(self.render_body(&snapshot, cx)))
+            .child(
+                v_flex()
+                    .id("explorer-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .gap(px(14.))
+                    .pr(px(crate::ui::ui_layout::SCROLL_GUTTER))
+                    .pb(px(12.))
+                    .child(self.render_filter_panel(&snapshot, cx))
+                    .child(self.render_body(&snapshot, cx)),
+            )
             .into_any_element()
     }
 }

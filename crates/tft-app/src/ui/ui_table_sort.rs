@@ -100,6 +100,15 @@ impl TableSorts {
     }
 }
 
+impl TableSorts {
+    /// `sorted` for rows built on the fly: reorders them in place.
+    pub fn sort_rows<T>(&self, table: &'static str, rows: &mut [T], value: impl Fn(&T, SortCol) -> SortValue) {
+        if let Some(&(col, ascending)) = self.0.get(table) {
+            rows.sort_by(|a, b| value(a, col).compare(&value(b, col), ascending));
+        }
+    }
+}
+
 /// A view whose tables sort by column.
 pub trait SortableTables: Sized + 'static {
     fn table_sorts(&self) -> &TableSorts;

@@ -1,4 +1,4 @@
-//! Display text of Explorer conditions, shared by the query chips and the saved / recent lists.
+//! Display text of Explorer conditions, used by the saved / recent lists.
 
 use tft_core::meta_snapshot::MetaSnapshot;
 use tft_core::metatft_explorer_query::{ExplorerQuery, TraitCond, UnitCond};

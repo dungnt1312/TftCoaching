@@ -10,8 +10,11 @@ use serde_json::Value;
 /// Rows with fewer games than this share of the query's games are noise and dropped.
 const MIN_ROW_SHARE: f64 = 0.005;
 const MIN_ROW_GAMES: u64 = 20;
-/// Longest breakdown list kept per table.
-const MAX_ROWS: usize = 60;
+
+/// Games a row needs before its numbers mean something for a query of `total_games`.
+pub fn noise_floor(total_games: u64) -> u64 {
+    MIN_ROW_GAMES.max((total_games as f64 * MIN_ROW_SHARE) as u64)
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct ExplorerStats {
@@ -39,6 +42,26 @@ impl ExplorerStats {
         let g = games as f64;
         let weighted: f64 = placements.iter().enumerate().map(|(i, n)| (i + 1) as f64 * *n as f64).sum();
         Self { games, avg_place: weighted / g, top4: placements[..4].iter().sum::<u64>() as f64 / g, win: placements[0] as f64 / g, placements }
+    }
+
+    /// Sum of several rows (the reference of a split whose rows cover more than the query).
+    pub fn sum<'a>(rows: impl IntoIterator<Item = &'a ExplorerStats>) -> Self {
+        let mut counts = [0u64; 8];
+        for row in rows {
+            counts.iter_mut().zip(row.placements).for_each(|(slot, n)| *slot += n);
+        }
+        Self::from_counts(&counts)
+    }
+
+    /// MetaTFT's "Place Change": average of these boards minus the average of `total`'s OTHER boards
+    /// (with vs without). `None` when there are no other boards to compare with.
+    pub fn change_vs_rest(&self, total: &ExplorerStats) -> Option<f64> {
+        let mut rest = [0u64; 8];
+        for (slot, (all, own)) in rest.iter_mut().zip(total.placements.iter().zip(self.placements)) {
+            *slot = all.saturating_sub(own);
+        }
+        let rest = ExplorerStats::from_counts(&rest);
+        (self.games > 0 && rest.games > 0).then(|| self.avg_place - rest.avg_place)
     }
 }
 
@@ -69,6 +92,8 @@ pub struct ExplorerBoard {
 #[derive(Debug, Clone, Default)]
 pub struct ExplorerResult {
     pub stats: ExplorerStats,
+    /// Games in the rank / days filter before any condition (None when MetaTFT does not say).
+    pub sample_games: Option<u64>,
     pub units: Vec<BreakdownRow>,
     /// Items on the board, or only on `items_on` when the query has a unit.
     pub items: Vec<BreakdownRow>,
@@ -104,11 +129,16 @@ pub fn parse_total(value: &Value) -> Option<(ExplorerStats, bool)> {
     Some((ExplorerStats::from_counts(&counts(first)), adjusted))
 }
 
+/// `total` response → games of the rank / days filter without the query's conditions.
+pub fn parse_sample_games(value: &Value) -> Option<u64> {
+    value.pointer("/filter_adjustment/sample_size").and_then(Value::as_u64).filter(|n| *n > 0)
+}
+
 /// `units_unique` / `items_unique` / `traits` response. `key` = the id field of a row. Units and
 /// items keep only the "at least 1 copy" rows (`<id>-1`); traits split `<id>_<tier>`. Rows below
 /// the sample threshold are dropped; best average placement first.
 pub fn parse_breakdown(value: &Value, key: &str, total_games: u64) -> Vec<BreakdownRow> {
-    let min_games = MIN_ROW_GAMES.max((total_games as f64 * MIN_ROW_SHARE) as u64);
+    let min_games = noise_floor(total_games);
     let is_trait = key == "traits";
     let mut out: Vec<BreakdownRow> = rows(value)
         .iter()
@@ -124,13 +154,12 @@ pub fn parse_breakdown(value: &Value, key: &str, total_games: u64) -> Vec<Breakd
         })
         .collect();
     out.sort_by(|a, b| a.stats.avg_place.total_cmp(&b.stats.avg_place));
-    out.truncate(MAX_ROWS);
     out
 }
 
 /// `unit_items_unique` response (`<unit>-1&<item>-1` rows): the items held by `unit`, best first.
 pub fn parse_unit_items(value: &Value, unit: &str, total_games: u64) -> Vec<BreakdownRow> {
-    let min_games = MIN_ROW_GAMES.max((total_games as f64 * MIN_ROW_SHARE) as u64);
+    let min_games = noise_floor(total_games);
     let prefix = format!("{unit}-1&");
     let mut out: Vec<BreakdownRow> = rows(value)
         .iter()
@@ -141,7 +170,6 @@ pub fn parse_unit_items(value: &Value, unit: &str, total_games: u64) -> Vec<Brea
         })
         .collect();
     out.sort_by(|a, b| a.stats.avg_place.total_cmp(&b.stats.avg_place));
-    out.truncate(MAX_ROWS);
     out
 }
 

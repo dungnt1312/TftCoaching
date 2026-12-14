@@ -49,15 +49,6 @@ impl SplitKind {
         }
     }
 
-    /// Average the rows are compared with: the query's own, or the rows' games-weighted one when
-    /// the split drops a filter the query has (rank: every rank, level: every level).
-    pub fn reference_avg(self, rows: &[SplitRow], query_avg: f64) -> f64 {
-        match self {
-            SplitKind::Rank | SplitKind::Level => rows_avg_place(rows).unwrap_or(query_avg),
-            _ => query_avg,
-        }
-    }
-
     /// The rank split ignores the rank filter (it is the thing being split).
     pub fn all_ranks(self) -> bool {
         self == SplitKind::Rank
@@ -71,7 +62,6 @@ impl SplitKind {
 /// Low to high; unknown rank last.
 pub const RANK_ORDER: [&str; 10] = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"];
 const MIN_ROW_GAMES: u64 = 20;
-const MIN_EXTRA_SHARE: f64 = 0.001;
 
 /// One line of a split. `key`: server id, rank name ("UNKNOWN" for null), level or `<trait>` (`None` =
 /// no spare trait unit) with `extra` spare units.
@@ -102,9 +92,8 @@ pub fn rows_avg_place(rows: &[SplitRow]) -> Option<f64> {
 
 /// `extra_traits` response → "+1 / +2 <trait>" rows and the "no spare unit" row, most played first.
 pub fn parse_extra_traits(value: &Value, total_games: u64) -> Vec<SplitRow> {
-    let min = MIN_ROW_GAMES.max((total_games as f64 * MIN_EXTRA_SHARE) as u64);
     let mut out: Vec<SplitRow> = rows(value, "extra_traits")
-        .filter(|(_, s)| s.games >= min)
+        .filter(|(_, s)| s.games >= MIN_ROW_GAMES)
         .filter_map(|(key, stats)| {
             let (key, extra) = match key {
                 Some(raw) => {

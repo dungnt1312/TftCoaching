@@ -100,6 +100,18 @@ impl ExplorerQuery {
         put(&mut self.units, cond, |u| u.id == id);
     }
 
+    /// `put_unit` that keeps what an existing wanted condition already asks for and `cond` leaves
+    /// open ("2 stars" then "3 items" = both).
+    pub fn merge_unit(&mut self, mut cond: UnitCond) {
+        if let Some(old) = self.units.iter().find(|u| u.id == cond.id && !u.excluded && !cond.excluded) {
+            if cond.min_star <= 1 && !cond.exact_star {
+                (cond.min_star, cond.exact_star) = (old.min_star, old.exact_star);
+            }
+            cond.items = cond.items.or(old.items);
+        }
+        self.put_unit(cond);
+    }
+
     /// "At least `min_star` stars", any number of items.
     pub fn set_unit(&mut self, id: &str, min_star: u8) {
         self.put_unit(UnitCond::new(id, min_star));
