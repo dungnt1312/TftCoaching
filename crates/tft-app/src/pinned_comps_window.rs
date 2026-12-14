@@ -14,17 +14,27 @@ mod pinned_comp_strip;
 mod pinned_window_controller;
 #[path = "pinned_comps/pinned_window_fit_height.rs"]
 mod pinned_window_fit_height;
+#[path = "pinned_comps/pinned_window_card_placement.rs"]
+mod pinned_window_card_placement;
+#[path = "pinned_comps/pinned_window_hover_card.rs"]
+mod pinned_window_hover_card;
 #[path = "pinned_comps/pinned_window_no_activate.rs"]
 mod pinned_window_no_activate;
 #[path = "pinned_comps/pinned_window_origin.rs"]
 mod pinned_window_origin;
+#[path = "pinned_comps/pinned_window_zoom.rs"]
+mod pinned_window_zoom;
 
 // Public entry point for the owner (`app_root_pinned`).
 pub use pinned_window_controller::PinnedWindow;
+/// Cài đặt > Giao diện > Cỡ overlay.
+pub use pinned_window_zoom::{SCALES as OVERLAY_SCALES, scale as overlay_scale, set_scale as set_overlay_scale};
 /// The display holding a logical-px origin (placement of the in-game launcher).
 pub(crate) use pinned_window_origin::display_holding;
 /// Link clicks in the strip's compact detail do not navigate (`comp_view_parts`).
 pub(crate) use compact_window_nav_guard::suppressed as nav_suppressed;
+/// Hover cards of the pinned window leave it (`entity_hover_card`).
+pub(crate) use pinned_window_hover_card::show as show_card_beyond_window;
 /// Same never-activating setup for the in-game launcher window.
 pub(crate) use pinned_window_no_activate::apply as apply_no_activate;
 
@@ -40,8 +50,8 @@ use std::rc::Rc;
 use tft_core::comp_details::CompDetails;
 use tft_core::meta_snapshot::MetaSnapshot;
 
-/// Fits the strip of a 10-unit board and the detail's board rows (pill + units + stat).
-const WINDOW_W: f32 = 600.;
+/// Narrowest window: the detail's board rows (pill + 9 units + stat) still fit one line.
+const MIN_W: f32 = 456.;
 /// Opening height before the first fit to the content.
 const WINDOW_H: f32 = 110.;
 /// Tallest the expanded window grows; the detail scrolls past this.
@@ -70,8 +80,6 @@ impl std::fmt::Display for PinnedHotkeyLabel {
 pub enum PinnedCompsEvent {
     /// "Mở trong app": bring the main window forward on this comp.
     Open(String),
-    /// "Bỏ ghim" clicked.
-    Unpin(String),
     /// × clicked.
     Close,
     /// Dragged to a new place (save it).
@@ -83,8 +91,8 @@ pub struct PinnedCompsView {
     pinned: Vec<String>,
     /// Strip only (MetaTFT's default); kept while the app runs, across Alt+W.
     collapsed: bool,
-    /// Height of the resize in flight, so each frame doesn't re-post it.
-    fit_request: Rc<Cell<f32>>,
+    /// Size of the resize in flight, so each frame doesn't re-post it.
+    fit_request: Rc<Cell<(f32, f32)>>,
     /// Compact detail of the pinned comp, built when first expanded.
     detail: Option<Entity<CompDetailView>>,
     details: HashMap<String, Rc<CompDetails>>,
@@ -103,7 +111,7 @@ impl PinnedCompsView {
             snapshot: None,
             pinned: Vec::new(),
             collapsed: true,
-            fit_request: Rc::new(Cell::new(0.)),
+            fit_request: Rc::new(Cell::new((0., 0.))),
             detail: None,
             details: HashMap::new(),
             loading: HashSet::new(),
@@ -140,6 +148,13 @@ impl PinnedCompsView {
         cx.notify();
     }
 
+    /// Window width in logical px: the strip of the pinned board, the same collapsed or expanded so
+    /// the ˅/˄ button stays under the cursor.
+    fn width(&self) -> f32 {
+        let units = self.snapshot.as_ref().and_then(|s| self.pinned.first().and_then(|id| s.comps.iter().find(|c| &c.id == id))).map_or(0, |c| c.units.len());
+        pinned_comp_strip::strip_width(units).max(MIN_W)
+    }
+
     /// A strip button: ignored when the press dragged the window instead.
     fn click(&mut self, event: PinnedCompsEvent, cx: &mut Context<Self>) {
         if !self.drag.take_dragged() {
@@ -161,9 +176,12 @@ impl Render for PinnedCompsView {
         let detail = self.detail.clone().filter(|_| !self.collapsed);
         // Natural-height column; its measured height becomes the window height.
         let content = v_flex().flex_none().max_h(px(MAX_H - 2.)).child(strip).when_some(detail, |d, detail| {
-            d.child(v_flex().id("pinned-detail").min_h_0().px(px(8.)).pb(px(8.)).overflow_y_scrollbar().child(detail))
+            d.child(v_flex().id("pinned-detail").min_h_0().pl(px(6.)).pb(px(6.)).overflow_y_scrollbar()
+                // Inside the scroll box: the scrollbar is drawn over its right edge.
+                .child(div().pr(px(10.)).child(detail)))
         });
         let fit_request = self.fit_request.clone();
+        let width = self.width();
         v_flex()
             .size_full()
             .border_1()
@@ -176,7 +194,7 @@ impl Render for PinnedCompsView {
                 let Some(content) = bounds.first() else { return };
                 // + the 1px border above and below.
                 let height = pinned_window_fit_height::target_height(f32::from(content.size.height) + 2., MIN_H);
-                pinned_window_fit_height::fit_size(WINDOW_W, height, &fit_request, window, cx);
+                pinned_window_fit_height::fit_size(width, height, &fit_request, window, cx);
             })
             .child(content)
     }

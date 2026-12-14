@@ -55,7 +55,11 @@ pub fn entity_of(target: &NavTarget) -> Option<(IconKind, &str)> {
 
 fn attach(el: Stateful<Div>, kind: IconKind, id: &str, hint: Option<SharedString>) -> Stateful<Div> {
     let id = id.to_string();
-    el.tooltip_show_delay(SHOW_DELAY).tooltip(move |_window, cx| cx.new(|_| EntityCard { kind, id: id.clone(), hint: hint.clone() }).into())
+    el.tooltip_show_delay(SHOW_DELAY).tooltip(move |window, cx| {
+        let card: AnyView = cx.new(|_| EntityCard { kind, id: id.clone(), hint: hint.clone() }).into();
+        // The pinned window is smaller than a card: its cards are drawn outside it.
+        if crate::pinned_comps_window::nav_suppressed(window, cx) { crate::pinned_comps_window::show_card_beyond_window(card, window, cx) } else { card }
+    })
 }
 
 impl Render for EntityCard {

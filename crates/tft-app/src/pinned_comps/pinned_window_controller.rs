@@ -1,6 +1,6 @@
 //! Owns the OS window of the mini view (the view entity itself is owned by the caller).
 
-use super::{WINDOW_H, WINDOW_W, SCREEN_MARGIN, PinnedCompsView, pinned_window_no_activate, pinned_window_origin};
+use super::{WINDOW_H, SCREEN_MARGIN, PinnedCompsView, pinned_window_no_activate, pinned_window_origin, pinned_window_zoom};
 use gpui_kit::*;
 
 #[derive(Default)]
@@ -39,19 +39,23 @@ impl PinnedWindow {
             return true;
         }
         let handle = this.update(cx, |w, _| w.handle.take());
+        super::pinned_window_hover_card::close(cx);
         handle.is_some_and(|handle| handle.update(cx, |_, window, _| window.remove_window()).is_ok())
     }
 
     /// Current window origin in logical px, for persisting in prefs.
     pub fn origin(&self, cx: &mut App) -> Option<(f32, f32)> {
         let handle = self.handle?;
-        handle.update(cx, |_, window, _| window.bounds()).ok().map(|b| (f32::from(b.origin.x), f32::from(b.origin.y)))
+        // The window measures in its own zoomed pixels; prefs keep the display's.
+        let zoom = pinned_window_zoom::scale();
+        handle.update(cx, |_, window, _| window.bounds()).ok().map(|b| (f32::from(b.origin.x) * zoom, f32::from(b.origin.y) * zoom))
     }
 
     fn open(this: &Entity<Self>, view: Entity<PinnedCompsView>, origin: Option<(f32, f32)>, cx: &mut App) {
-        let (origin, display_id) = pinned_window_origin::resolve_origin(origin, WINDOW_W, SCREEN_MARGIN, cx);
+        let width = view.read(cx).width();
+        let (origin, display_id) = pinned_window_origin::resolve_origin(origin, width * pinned_window_zoom::scale(), SCREEN_MARGIN, cx);
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(WINDOW_W), px(WINDOW_H))))),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(width), px(WINDOW_H))))),
             display_id,
             kind: WindowKind::PopUp,
             titlebar: None,
@@ -59,6 +63,7 @@ impl PinnedWindow {
             // Dev screenshots: created hidden, then shown off every monitor (below).
             show: !crate::offscreen_capture_mode::enabled(),
             is_movable: true,
+            is_resizable: false,
             ..Default::default()
         };
         this.update(cx, |w, _| {
@@ -78,6 +83,10 @@ impl PinnedWindow {
         cx.spawn(async move |cx| {
             let result = opening.await;
             cx.update(|cx| {
+                // Outside `open_window`: the window must be free to take the size change.
+                if let Some(raw) = result.as_ref().ok().and_then(|handle| handle.update(cx, |_, window, _| crate::window_drag_mover::raw_handle(window)).ok().flatten()) {
+                    pinned_window_zoom::attach(raw, cx);
+                }
                 let close_now = this.update(cx, |w, _| {
                     w.opening = false;
                     match result {

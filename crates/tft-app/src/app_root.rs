@@ -70,6 +70,7 @@ impl AppRoot {
         let filter = cached.as_ref().map(|s| s.filter.clone()).unwrap_or_default();
         let prefs = UiPrefs::load();
         crate::design_tokens::text_size::set_font_scale(prefs.font_scale.unwrap_or(1.));
+        crate::pinned_comps_window::set_overlay_scale(prefs.overlay_scale.unwrap_or(1.), cx);
         let settings = Self::create_settings(window, cx);
         // `TFT_START_TAB` (dev/screenshots) wins over the remembered page.
         let page = std::env::var("TFT_START_TAB")

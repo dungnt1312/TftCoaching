@@ -27,6 +27,8 @@ pub struct UiPrefs {
     pub chat_width: Option<f32>,
     /// Cài đặt > Cỡ chữ (`text_size::SCALES`); `None` = 1.0.
     pub font_scale: Option<f32>,
+    /// Cài đặt > Cỡ overlay (pinned comp window); `None` = 1.0.
+    pub overlay_scale: Option<f32>,
     /// In-game launcher origin in logical pixels: [x, y] (`in_game_mode`).
     pub launcher_origin: Option<[f32; 2]>,
     /// The app shown over the game: [left, top, right, bottom] in physical screen pixels.

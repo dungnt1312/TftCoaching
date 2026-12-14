@@ -52,7 +52,7 @@ impl Render for LauncherView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .cursor_grab()
+                    .cursor_pointer()
                     .text_color(tk.text_secondary)
                     .child("⋮"),
             )
@@ -92,6 +92,7 @@ pub fn window_options(origin: Point<Pixels>, display_id: Option<DisplayId>) -> W
         // Dev screenshots: created hidden, then shown off every monitor (`prepare`).
         show: !crate::offscreen_capture_mode::enabled(),
         is_movable: true,
+        is_resizable: false,
         ..Default::default()
     }
 }

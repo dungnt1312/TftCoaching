@@ -74,6 +74,8 @@ pub enum SettingsEvent {
     Close,
     SetDark(bool),
     SetFontScale(f32),
+    /// Giao diện > "Cỡ overlay": the pinned comp window.
+    SetOverlayScale(f32),
     /// Saved account / AI settings (the chat panel reloads them).
     Saved(LlmSettings),
     /// Dữ liệu > "Tự kiểm tra bản cập nhật".

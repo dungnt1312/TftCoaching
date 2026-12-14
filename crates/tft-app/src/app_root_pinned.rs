@@ -4,7 +4,7 @@
 
 use crate::app_navigation::NavTarget;
 use crate::app_root::AppRoot;
-use crate::pinned_comps_state::{PinnedComps, pinned_ids, set_pinned_ids, toggle_pinned};
+use crate::pinned_comps_state::{PinnedComps, pinned_ids, set_pinned_ids};
 use crate::pinned_comps_window::{PinnedCompsEvent, PinnedCompsView, PinnedWindow};
 use gpui_kit::*;
 use std::rc::Rc;
@@ -34,7 +34,6 @@ impl PinnedSupport {
                 }
                 root.go_to(NavTarget::Comp(id.clone()), window, cx);
             }
-            PinnedCompsEvent::Unpin(id) => toggle_pinned(id, cx),
             PinnedCompsEvent::Close => root.close_pinned_window(cx),
             PinnedCompsEvent::Moved => root.remember_pinned_origin(cx),
         });
@@ -67,7 +66,7 @@ impl AppRoot {
         }
     }
 
-    /// Pinned list changed ("Ghim" button, "Bỏ ghim" in the mini window): persist + refresh views.
+    /// Pinned list changed ("Ghim" / "Bỏ ghim" in the app): persist + refresh views.
     fn on_pinned_changed(&mut self, cx: &mut Context<Self>) {
         let ids = pinned_ids(cx);
         self.prefs.pinned_comps = ids.clone();

@@ -21,7 +21,7 @@ mod imp {
     use std::sync::atomic::{AtomicIsize, Ordering};
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, GWL_EXSTYLE, GWLP_WNDPROC, GetWindowLongPtrW, MA_NOACTIVATE, SetWindowLongPtrW, WM_MOUSEACTIVATE,
+        CallWindowProcW, GWL_EXSTYLE, HTCLIENT, HTTRANSPARENT, GWLP_WNDPROC, GetWindowLongPtrW, MA_NOACTIVATE, SetWindowLongPtrW, WM_DPICHANGED, WM_MOUSEACTIVATE, WM_NCHITTEST,
         WNDPROC, WS_EX_NOACTIVATE,
     };
 
@@ -33,6 +33,21 @@ mod imp {
         if msg == WM_MOUSEACTIVATE {
             return LRESULT(MA_NOACTIVATE as isize);
         }
+        // No edge resizes these windows (they fit their content): GPUI calls the top 8 px of a
+        // resizable window `HTTOP`, so a press there started an OS resize that fought with the
+        // content fit and made the window jump.
+        if msg == WM_NCHITTEST {
+            // The hover card lets the pointer through: what is under it keeps the hover.
+            let card = super::super::pinned_window_zoom::is_card(hwnd.0 as isize);
+            return LRESULT(if card { HTTRANSPARENT as isize } else { HTCLIENT as isize });
+        }
+        // "Cỡ overlay": the pinned window lays itself out for a larger / smaller DPI.
+        let wparam = if msg == WM_DPICHANGED {
+            let dpi = super::super::pinned_window_zoom::zoomed_dpi(hwnd.0 as isize, (wparam.0 & 0xffff) as u32) as usize;
+            WPARAM(dpi << 16 | dpi)
+        } else {
+            wparam
+        };
         let original = ORIGINAL_PROC.load(Ordering::Acquire);
         // SAFETY: `original` was read from GWLP_WNDPROC of this window class, so it is a valid WNDPROC.
         let original: WNDPROC = unsafe { std::mem::transmute::<isize, WNDPROC>(original) };

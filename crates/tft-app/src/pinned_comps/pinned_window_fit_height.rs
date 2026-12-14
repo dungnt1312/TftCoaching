@@ -16,14 +16,14 @@ pub fn target_height(content_h: f32, min_h: f32) -> f32 {
 }
 
 /// Resizes the window's client area to `width`×`height` logical px unless it already has that
-/// size or the same resize is still pending (`last_request`, keyed by height).
-pub fn fit_size(width: f32, height: f32, last_request: &Rc<Cell<f32>>, window: &Window, cx: &App) {
+/// size or the same resize is still pending (`last_request`, keyed by size).
+pub fn fit_size(width: f32, height: f32, last_request: &Rc<Cell<(f32, f32)>>, window: &Window, cx: &App) {
     let current = window.viewport_size();
     let matches = (f32::from(current.height) - height).abs() < 1. && (f32::from(current.width) - width).abs() < 1.;
-    if matches || (last_request.get() - height).abs() < 0.5 {
+    if matches || last_request.get() == (width, height) {
         return;
     }
-    last_request.set(height);
+    last_request.set((width, height));
     let scale = window.scale_factor();
     let request = last_request.clone();
     #[cfg(windows)]
@@ -38,8 +38,8 @@ pub fn fit_size(width: f32, height: f32, last_request: &Rc<Cell<f32>>, window: &
             }
             #[cfg(not(windows))]
             let _ = (target, width, scale);
-            // Allow a later request for this same height (e.g. after the user resized it back).
-            request.set(0.);
+            // Allow a later request for this same size (e.g. after the user resized it back).
+            request.set((0., 0.));
         })
         .detach();
 }

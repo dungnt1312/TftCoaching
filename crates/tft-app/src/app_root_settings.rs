@@ -16,6 +16,12 @@ impl AppRoot {
             SettingsEvent::Close => root.close_settings(window, cx),
             SettingsEvent::SetDark(dark) => root.set_dark(*dark, window, cx),
             SettingsEvent::SetFontScale(scale) => root.set_font_scale(*scale, window, cx),
+            SettingsEvent::SetOverlayScale(scale) => {
+                crate::pinned_comps_window::set_overlay_scale(*scale, cx);
+                root.prefs.overlay_scale = Some(*scale);
+                root.save_prefs();
+                cx.refresh_windows();
+            }
             SettingsEvent::SetAutoUpdate(on) => root.set_auto_update(*on),
             SettingsEvent::CheckUpdateNow => root.start_update_check(true, cx),
             SettingsEvent::SetStartMenu(on) => root.set_start_menu_shortcut(*on, cx),

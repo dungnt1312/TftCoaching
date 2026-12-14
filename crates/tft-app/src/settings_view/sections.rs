@@ -99,11 +99,20 @@ impl SettingsView {
                     cx.emit(SettingsEvent::SetFontScale(scale));
                 }))
         }));
+        let overlay_scale = crate::pinned_comps_window::overlay_scale();
+        let overlay_sizes = h_flex().flex_wrap().gap(px(6.)).children(crate::pinned_comps_window::OVERLAY_SCALES.into_iter().map(|(scale, label)| {
+            let active = (overlay_scale - scale).abs() < 0.01;
+            ui_button(SharedString::from(format!("settings-overlay-{label}")), if active { ButtonVariant::Selected } else { ButtonVariant::Secondary }, ButtonSize::Md, false, false, cx)
+                .child(label)
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::SetOverlayScale(scale))))
+        }));
+        let overlay_hint = format!("Cửa sổ đội hình đã ghim ({}). Đang mở thì đổi ngay.", crate::pinned_comps_window::HOTKEY_LABEL);
         v_flex()
             .gap(px(18.))
             .child(section_heading("Giao diện", cx))
             .when(THEME_SWITCH_ENABLED, |d| d.child(setting_row("Chủ đề", Some("Nút mặt trời / mặt trăng trên thanh tiêu đề cũng đổi được."), theme, cx)))
             .child(setting_row("Cỡ chữ", Some("Áp dụng cho toàn app, kể cả cửa sổ đội hình đã ghim."), sizes, cx))
+            .child(setting_row("Cỡ overlay", Some(&overlay_hint), overlay_sizes, cx))
     }
 
     pub(super) fn account(&self, cx: &mut Context<Self>) -> Div {
