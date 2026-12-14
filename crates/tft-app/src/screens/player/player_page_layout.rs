@@ -140,9 +140,9 @@ impl PlayerScreen {
                 .gap(px(12.))
                 .child(render_stat_tiles(ins, cx))
                 .child(render_placement_chart(format!("Phân bố hạng ({placement_games} trận)"), placements, cx))
-                .child(render_top_picks(snapshot, ins, cx))
+                .child(render_top_picks(self, snapshot, ins, cx))
                 .into_any_element(),
-            PlayerTab::Insights => render_history_insights(snapshot, history, &matches, cx).into_any_element(),
+            PlayerTab::Insights => render_history_insights(self, snapshot, history, &matches, cx).into_any_element(),
         };
         let current_set = snapshot.set_name.trim_start_matches(|c: char| !c.is_ascii_digit()).to_string();
         // Width measured last frame (window, sidebar and chat panel all change it).

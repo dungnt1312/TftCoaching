@@ -1,5 +1,5 @@
 //! "Thêm tướng nào tốt nhất" / "Trang bị" / "Tộc hệ": breakdowns of the current query, best
-//! average placement first. Clicking a row adds it to the query. Hạng TB and its
+//! average placement first (every column header sorts). Clicking a row adds it to the query. Hạng TB and its
 //! change "± Hạng" are coloured against the query's own average (green = the extra condition helps).
 
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -7,6 +7,7 @@ use super::super::ExplorerScreen;
 use crate::design_tokens::{radius, text_size, tokens};
 use crate::format_helpers::{avg_place, fmt_games, pct1, place_change};
 use crate::game_icons::{IconKind, game_icon};
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_head};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -35,6 +36,14 @@ impl Table {
             Table::Traits => "trait",
         }
     }
+    /// Sort key and element id of the table.
+    fn id(self) -> &'static str {
+        match self {
+            Table::Units => "explorer-table-unit",
+            Table::Items => "explorer-table-item",
+            Table::Traits => "explorer-table-trait",
+        }
+    }
 }
 
 impl ExplorerScreen {
@@ -58,8 +67,9 @@ impl ExplorerScreen {
             Table::Items => snapshot.items.contains_key(&r.id),
             Table::Traits => snapshot.traits.contains_key(&r.id),
         };
-        let rows: Vec<AnyElement> = rows.iter().filter(known).map(|r| self.render_row(table, r, result, snapshot, cx).into_any_element()).collect();
-        table_card(title.to_string(), None, "Bấm để thêm vào điều kiện", SharedString::from(format!("explorer-table-{}", table.tag())), rows, cx)
+        let sorted = self.table_sorts().sorted(table.id(), rows.iter().filter(known), |r, col| stat_value(&r.stats, col));
+        let rows: Vec<AnyElement> = sorted.into_iter().map(|r| self.render_row(table, r, result, snapshot, cx).into_any_element()).collect();
+        self.table_card(title.to_string(), None, "Bấm để thêm", table.id(), rows, cx)
     }
 
     fn render_row(&self, table: Table, r: &BreakdownRow, result: &ExplorerResult, snapshot: &MetaSnapshot, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -100,14 +110,13 @@ impl ExplorerScreen {
                 Table::Traits => this.add_trait(&id, tier, tier, cx),
             }))
     }
-}
 
-/// Bordered card with a title (+ optional `toolbar` beside it), the shared column header and a
-/// scrolling list of rows.
-pub(crate) fn table_card(title: String, toolbar: Option<Div>, hint: &str, id: SharedString, rows: Vec<AnyElement>, cx: &App) -> Div {
+    /// Bordered card with a title (+ optional `toolbar` beside it), the shared sortable column header
+    /// and a scrolling list of rows (already in the order `sorted(id, …)` gave).
+    pub(crate) fn table_card(&self, title: String, toolbar: Option<Div>, hint: &str, id: &'static str, rows: Vec<AnyElement>, cx: &mut Context<Self>) -> Div {
     let tk = tokens(cx);
     let empty = rows.is_empty();
-    let head = |text: &str, w: f32| div().flex_none().w(px(w)).text_right().child(text.to_string());
+    let head = |text: &str, w: f32, col: SortCol| sort_head(self, id, col, text, cx).flex_none().w(px(w)).justify_end();
     v_flex()
         .flex_1()
         .min_w(px(388.))
@@ -131,12 +140,12 @@ pub(crate) fn table_card(title: String, toolbar: Option<Div>, hint: &str, id: Sh
                 .gap(px(6.))
                 .text_size(px(text_size::micro()))
                 .text_color(tk.text_secondary)
-                .child(div().flex_1().child(hint.to_string()))
-                .child(head("Hạng TB", 52.))
-                .child(head("± Hạng", 42.))
-                .child(head("Top 4", 48.))
-                .child(head("Nhất", 44.))
-                .child(head("Trận", 42.)),
+                .child(div().flex_1().min_w_0().truncate().child(hint.to_string()))
+                .child(head("Hạng TB", 52., SortCol::Avg))
+                .child(head("± Hạng", 42., SortCol::Change))
+                .child(head("Top 4", 48., SortCol::Top4))
+                .child(head("Nhất", 44., SortCol::Win))
+                .child(head("Trận", 42., SortCol::Games)),
         )
         .child(
             v_flex()
@@ -148,6 +157,17 @@ pub(crate) fn table_card(title: String, toolbar: Option<Div>, hint: &str, id: Sh
                 .children(rows)
                 .when(empty, |d| d.child(div().p(px(8.)).text_size(px(text_size::caption())).text_color(tk.text_secondary).child("Chưa đủ dữ liệu."))),
         )
+    }
+}
+
+/// Sort value of the shared stat columns ("± Hạng" differs from Hạng TB by a constant).
+pub(crate) fn stat_value(stats: &ExplorerStats, col: SortCol) -> SortValue {
+    match col {
+        SortCol::Top4 => stats.top4.into(),
+        SortCol::Win => stats.win.into(),
+        SortCol::Games => (stats.games as f64).into(),
+        _ => stats.avg_place.into(),
+    }
 }
 
 /// Hạng TB, ± (placement change against the query's own `base` average, green = better), Top 4,

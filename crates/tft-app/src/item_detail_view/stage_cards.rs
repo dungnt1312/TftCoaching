@@ -3,9 +3,10 @@
 //! row picks the stage for the second card.
 
 use super::ItemDetailView;
-use super::holder_cards::{captions, unit_link};
+use super::holder_cards::unit_link;
 use crate::design_tokens::{radius, text_size, tokens};
 use crate::format_helpers::{fmt_games, pct1};
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_captions};
 use crate::unit_detail_view::widgets::{card, card_title, muted, num_cell};
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -14,6 +15,8 @@ use tft_core::item_detail_stats::ItemDetailData;
 use tft_core::meta_snapshot::MetaSnapshot;
 
 const TOP_STAGE_HOLDERS: usize = 6;
+const STAGES_TABLE: &str = "idv-stages";
+const HOLDERS_TABLE: &str = "idv-stage-holders";
 
 /// Green when the round win rate beats the stage's baseline by a point, orange when below.
 fn vs_base_color(rate: f64, base: f64, cx: &App) -> Hsla {
@@ -32,9 +35,17 @@ fn vs_base_color(rate: f64, base: f64, cx: &App) -> Hsla {
 impl ItemDetailView {
     pub(super) fn stage_card(&self, data: Option<&ItemDetailData>, loading: bool, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
-        let mut c = card(cx).w(px(320.)).flex_none().child(card_title("Theo giai đoạn", cx)).child(captions(&[(70., "Thắng vòng"), (60., "Tỉ lệ cầm"), (64., "Số vòng")], cx));
+        let mut c = card(cx).w(px(320.)).flex_none().child(card_title("Theo giai đoạn", cx)).child(
+            sort_captions(self, STAGES_TABLE, "Giai đoạn", &[(70., "Thắng vòng", SortCol::Win), (60., "Tỉ lệ cầm", SortCol::Play), (64., "Số vòng", SortCol::Games)], cx).px(px(6.)),
+        );
         let stages = data.map_or(&[][..], |d| &d.stages[..]);
-        for s in stages {
+        let sorted = self.table_sorts().sorted(STAGES_TABLE, stages, |s, col| match col {
+            SortCol::Win => s.round_win.into(),
+            SortCol::Play => s.play_rate.into(),
+            SortCol::Games => (s.rounds as f64).into(),
+            _ => SortValue::Num(s.stage as f64),
+        });
+        for s in sorted {
             let stage = s.stage;
             let picked = stage == self.stage;
             c = c.child(
@@ -67,13 +78,25 @@ impl ItemDetailView {
         c
     }
 
-    pub(super) fn stage_holders_card(&self, snapshot: &MetaSnapshot, data: Option<&ItemDetailData>, loading: bool, cx: &App) -> Div {
+    pub(super) fn stage_holders_card(&self, snapshot: &MetaSnapshot, data: Option<&ItemDetailData>, loading: bool, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
         let base = data.and_then(|d| d.stages.iter().find(|s| s.stage == self.stage)).map_or(0., |s| s.base_round_win);
-        let mut c = card(cx).w(px(300.)).flex_none().child(card_title(format!("Cầm ở giai đoạn {}", self.stage), cx)).child(captions(&[(70., "Thắng vòng"), (60., "Số vòng")], cx));
+        let mut c = card(cx).w(px(300.)).flex_none().child(card_title(format!("Cầm ở giai đoạn {}", self.stage), cx)).child(sort_captions(
+            self,
+            HOLDERS_TABLE,
+            "Tướng",
+            &[(70., "Thắng vòng", SortCol::Win), (60., "Số vòng", SortCol::Games)],
+            cx,
+        ));
         let mut any = false;
         if let Some(d) = data {
-            for h in d.holders_at(self.stage).take(TOP_STAGE_HOLDERS) {
+            // The most used holders, in the picked order (rare holders would top every win-rate sort).
+            let sorted = self.table_sorts().sorted(HOLDERS_TABLE, d.holders_at(self.stage).take(TOP_STAGE_HOLDERS), |h, col| match col {
+                SortCol::Win => h.round_win.into(),
+                SortCol::Games => (h.rounds as f64).into(),
+                _ => SortValue::text(&snapshot.unit_name(&h.unit)),
+            });
+            for h in sorted {
                 any = true;
                 c = c.child(
                     h_flex()

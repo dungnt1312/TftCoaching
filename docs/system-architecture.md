@@ -129,6 +129,12 @@ our normal User-Agent; every response is `{"data":[{"<key>":id|null,"placement_c
 - "Tuyển thủ" chip = `fetch_ladder(PRO_LADDER)`: same table with stage name and server; no cut-offs. Nothing is stored beyond the HTTP cache.
 - Row click: `NavTarget::Player { region, riot_id }` opens "Lịch sử đấu" on the player's own server (pros on a server that page lacks are not clickable).
 
+## Table sorting (`ui/ui_table_sort.rs`)
+- Small tables (unit / item / trait detail, Explorer, leaderboard, player stats + insight, comp units) share it: the view owns one `TableSorts`, implements `SortableTables`, draws headers with `sort_head` / `sort_captions` and rows from `sorted(table, rows, value)`.
+- A header cycles best first, reversed, default order (usually a score no column shows). Missing values stay last; ties keep the default order.
+- Tables with "Xem thêm" sort every row; top-N lists ("hay dùng", stage holders) sort only the rows they show. The summary cards "tốt nhất" / "đề xuất" above a full table are fixed recommendations.
+- The Tướng, Trang bị and Tộc/Hệ pages keep their own `SortKey` lists.
+
 ## Pages (`crates/tft-app/src/screens`)
 
 Đội hình (comps), Tướng (units), Trang bị (items), Lõi (MetaTFT-style augment tier list, out-of-game only — see "Lõi" below),

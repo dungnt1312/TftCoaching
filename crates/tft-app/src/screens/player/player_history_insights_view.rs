@@ -2,12 +2,14 @@
 //! worst game, comps played vs their meta average, and placement by final level, by stage reached
 //! and by patch — all over the current queue + window filter.
 
+use super::super::PlayerScreen;
 use super::player_overview_cards::panel;
 use super::player_rank_format::{avg_place_color, format_ago, placement_color, signed_lp};
 use crate::app_navigation::NavTarget;
 use crate::comp_view_parts::link;
 use crate::design_tokens::{radius, text_size, tokens};
 use crate::format_helpers::avg_place;
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_head};
 use gpui_kit::component::chart::LineChart;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -21,7 +23,7 @@ const TREND_H: f32 = 170.;
 const MAX_COMPS: usize = 10;
 
 /// `matches` = the filtered window (newest first), the slice `ins` was computed from.
-pub(crate) fn render_history_insights(snapshot: &MetaSnapshot, ins: &HistoryInsights, matches: &[&PlayerMatch], cx: &App) -> Div {
+pub(crate) fn render_history_insights(view: &PlayerScreen, snapshot: &MetaSnapshot, ins: &HistoryInsights, matches: &[&PlayerMatch], cx: &Context<PlayerScreen>) -> Div {
     let tk = tokens(cx);
     if ins.trend.is_empty() {
         return div().p(px(12.)).text_color(tk.text_secondary).child("Chưa có trận nào cho bộ lọc này.");
@@ -29,15 +31,15 @@ pub(crate) fn render_history_insights(snapshot: &MetaSnapshot, ins: &HistoryInsi
     v_flex()
         .gap(px(12.))
         .child(h_flex().flex_wrap().items_start().gap(px(12.)).child(render_trend(&ins.trend, cx)).child(render_streaks(ins, matches, cx)))
-        .child(render_comps(snapshot, &ins.comps, cx))
+        .child(render_comps(view, snapshot, &ins.comps, cx))
         .child(
             h_flex()
                 .flex_wrap()
                 .items_start()
                 .gap(px(12.))
-                .child(render_buckets("Theo cấp cuối trận", &ins.by_level, cx))
-                .child(render_buckets("Theo giai đoạn trụ được", &ins.by_stage, cx))
-                .child(render_buckets("Theo phiên bản", &ins.by_patch, cx)),
+                .child(render_buckets(view, "hist-level", "Theo cấp cuối trận", "Cấp", &ins.by_level, cx))
+                .child(render_buckets(view, "hist-stage", "Theo giai đoạn trụ được", "Giai đoạn", &ins.by_stage, cx))
+                .child(render_buckets(view, "hist-patch", "Theo phiên bản", "Phiên bản", &ins.by_patch, cx)),
         )
 }
 
@@ -120,20 +122,28 @@ fn render_streaks(ins: &HistoryInsights, matches: &[&PlayerMatch], cx: &App) -> 
         .children(game_line("Trận tệ nhất", ins.worst_game))
 }
 
-fn render_comps(snapshot: &MetaSnapshot, comps: &[CompBucket], cx: &App) -> Div {
+fn render_comps(view: &PlayerScreen, snapshot: &MetaSnapshot, comps: &[CompBucket], cx: &Context<PlayerScreen>) -> Div {
+    const TABLE: &str = "hist-comps";
     let tk = tokens(cx);
-    let head = |w: f32, text: &'static str| div().w(px(w)).flex_none().text_right().child(text);
+    let head = |w: f32, text: &'static str, col: SortCol| sort_head(view, TABLE, col, text, cx).w(px(w)).flex_none().justify_end();
     let header = h_flex()
         .gap(px(8.))
         .text_size(px(text_size::micro()))
-        .text_color(tk.text_tertiary)
-        .child(div().flex_1().child("Đội hình"))
-        .child(head(44., "Trận"))
-        .child(head(50., "TB"))
-        .child(head(50., "Top 4"))
-        .child(head(70., "TB meta"))
-        .child(head(64., "So meta"));
-    let rows = comps.iter().take(MAX_COMPS).enumerate().map(|(i, c)| {
+        .child(div().flex_1().flex().child(sort_head(view, TABLE, SortCol::Name, "Đội hình", cx)))
+        .child(head(44., "Trận", SortCol::Games))
+        .child(head(50., "TB", SortCol::Avg))
+        .child(head(50., "Top 4", SortCol::Top4))
+        .child(head(70., "TB meta", SortCol::MetaAvg))
+        .child(head(64., "So meta", SortCol::Change));
+    let sorted = view.table_sorts().sorted(TABLE, comps.iter().take(MAX_COMPS), |c, col| match col {
+        SortCol::Games => (c.games as f64).into(),
+        SortCol::Avg => c.avg_place.into(),
+        SortCol::Top4 => c.top4_rate.into(),
+        SortCol::MetaAvg => c.meta_avg_place.into(),
+        SortCol::Change => c.meta_avg_place.map(|meta| c.avg_place - meta).into(),
+        _ => c.comp.and_then(|i| snapshot.comps.get(i)).map_or(SortValue::Missing, |comp| SortValue::text(&comp.title)),
+    });
+    let rows = sorted.into_iter().enumerate().map(|(i, c)| {
         let num = |w: f32, text: String| div().w(px(w)).flex_none().text_right().child(text);
         let title = match c.comp.and_then(|index| snapshot.comps.get(index)) {
             Some(comp) => {
@@ -160,10 +170,19 @@ fn render_comps(snapshot: &MetaSnapshot, comps: &[CompBucket], cx: &App) -> Div 
     panel("Đội hình đã chơi (so với trung bình meta — âm là tốt hơn)", cx).child(header).child(v_flex().gap(px(6.)).children(rows))
 }
 
-fn render_buckets(title: &str, buckets: &[Bucket], cx: &App) -> Div {
+/// `name` = caption of the label column; sorting by it walks the buckets' own order backwards.
+fn render_buckets(view: &PlayerScreen, table: &'static str, title: &str, name: &'static str, buckets: &[Bucket], cx: &Context<PlayerScreen>) -> Div {
     let tk = tokens(cx);
     let max_games = buckets.iter().map(|b| b.games).max().unwrap_or(1).max(1);
-    let rows = buckets.iter().map(|b| {
+    let head = |w: f32, label: &'static str, col: SortCol| sort_head(view, table, col, label, cx).w(px(w)).flex_none().justify_end();
+    let numbered: Vec<(usize, &Bucket)> = buckets.iter().enumerate().collect();
+    let sorted = view.table_sorts().sorted(table, &numbered, |(i, b), col| match col {
+        SortCol::Games => (b.games as f64).into(),
+        SortCol::Avg => b.avg_place.into(),
+        SortCol::Top4 => b.top4_rate.into(),
+        _ => SortValue::Num(*i as f64),
+    });
+    let rows = sorted.into_iter().map(|(_, b)| {
         h_flex()
             .items_center()
             .gap(px(8.))
@@ -185,11 +204,10 @@ fn render_buckets(title: &str, buckets: &[Bucket], cx: &App) -> Div {
             h_flex()
                 .gap(px(8.))
                 .text_size(px(text_size::micro()))
-                .text_color(tk.text_tertiary)
-                .child(div().flex_1().child(""))
-                .child(div().w(px(34.)).text_right().child("Trận"))
-                .child(div().w(px(40.)).text_right().child("TB"))
-                .child(div().w(px(38.)).text_right().child("Top 4")),
+                .child(div().flex_1().flex().child(sort_head(view, table, SortCol::Name, name, cx)))
+                .child(head(34., "Trận", SortCol::Games))
+                .child(head(40., "TB", SortCol::Avg))
+                .child(head(38., "Top 4", SortCol::Top4)),
         )
         .when(buckets.is_empty(), |d| d.child(div().text_color(tk.text_secondary).text_size(px(text_size::caption())).child("Chưa có dữ liệu.")))
         .child(v_flex().gap(px(6.)).children(rows))

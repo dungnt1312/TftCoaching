@@ -13,6 +13,7 @@ use crate::design_tokens::{text_size, tokens};
 use crate::ui::ui_badges::Tone;
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
 use crate::ui::ui_feedback::ui_feedback;
+use crate::ui::ui_table_sort::{SortableTables, TableSorts};
 use explorer::ExplorerView;
 use explorer::explorer_dev_query::query_from_env;
 use explorer::explorer_picker::{PickerKind, PickerState};
@@ -55,7 +56,18 @@ pub struct ExplorerScreen {
     bookmark_name: Entity<InputState>,
     /// Outcome of the last save / delete.
     bookmark_notice: Option<SharedString>,
+    /// Column order the user picked per table.
+    sorts: TableSorts,
     _subscriptions: [Subscription; 2],
+}
+
+impl SortableTables for ExplorerScreen {
+    fn table_sorts(&self) -> &TableSorts {
+        &self.sorts
+    }
+    fn table_sorts_mut(&mut self) -> &mut TableSorts {
+        &mut self.sorts
+    }
 }
 
 impl ExplorerScreen {
@@ -96,6 +108,7 @@ impl ExplorerScreen {
             picker: None,
             search,
             bookmarks: ExplorerBookmarks::load(),
+            sorts: TableSorts::default(),
             bookmarks_open: false,
             bookmark_name,
             bookmark_notice: None,

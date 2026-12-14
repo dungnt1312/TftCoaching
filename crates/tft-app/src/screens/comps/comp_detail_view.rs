@@ -9,6 +9,7 @@ use super::compact_detail_tabs::CompactTab;
 use super::detail_tabs::DetailTab;
 use super::tab_options::BoardView;
 use crate::player_history_cache::ensure_player_history;
+use crate::ui::ui_table_sort::{SortableTables, TableSorts};
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use std::rc::Rc;
@@ -38,6 +39,17 @@ pub struct CompDetailView {
     /// In-game pinned window: the four compact tabs (`compact_detail_tabs`) instead of the modal's.
     pub(crate) compact: bool,
     pub(crate) compact_tab: CompactTab,
+    /// Column order the user picked per table.
+    sorts: TableSorts,
+}
+
+impl SortableTables for CompDetailView {
+    fn table_sorts(&self) -> &TableSorts {
+        &self.sorts
+    }
+    fn table_sorts_mut(&mut self) -> &mut TableSorts {
+        &mut self.sorts
+    }
 }
 
 impl EventEmitter<CompDetailEvent> for CompDetailView {}
@@ -45,7 +57,7 @@ impl EventEmitter<CompDetailEvent> for CompDetailView {}
 impl CompDetailView {
     pub fn new(snapshot: Rc<MetaSnapshot>, comp_id: &str, details: Option<Rc<CompDetails>>, cx: &mut Context<Self>) -> Self {
         ensure_player_history(&snapshot.set_name, cx);
-        let mut view = Self { snapshot, comp_id: comp_id.to_string(), details, load_error: None, tab: DetailTab::initial(), board_view: None, plan: PlaybookPlan::default(), compact: false, compact_tab: CompactTab::Levels };
+        let mut view = Self { snapshot, comp_id: comp_id.to_string(), details, load_error: None, tab: DetailTab::initial(), board_view: None, plan: PlaybookPlan::default(), compact: false, compact_tab: CompactTab::Levels, sorts: TableSorts::default() };
         view.rebuild_plan();
         view
     }

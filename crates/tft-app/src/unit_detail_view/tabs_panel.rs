@@ -10,6 +10,7 @@ use crate::design_tokens::{radius, text_size, tokens};
 use crate::format_helpers::{avg_place, fmt_games, pct1};
 use crate::game_icons::{IconKind, game_icon_card};
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_head};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -80,7 +81,8 @@ impl UnitDetailView {
     fn score_table(&self, snapshot: &MetaSnapshot, rows: &[ScoredRow], loading: bool, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
         let builds = self.tab == DetailTab::Builds;
-        let head = |w: f32, t: &'static str| num_cell(w, t, tk.text_secondary).text_size(px(text_size::caption())).font_weight(FontWeight::SEMIBOLD);
+        let table = if builds { "ud-builds" } else { "ud-items" };
+        let head = |w: f32, t: &'static str, col: SortCol| sort_head(self, table, col, t, cx).w(px(w)).flex_none().justify_end();
         let header = h_flex()
             .items_center()
             .gap(px(8.))
@@ -88,14 +90,26 @@ impl UnitDetailView {
             .py(px(5.))
             .border_b_1()
             .border_color(tk.divider)
-            .child(div().flex_1().text_size(px(text_size::caption())).font_weight(FontWeight::SEMIBOLD).text_color(tk.text_secondary).child(if builds { "Bộ đồ" } else { "Trang bị" }))
-            .child(head(34., "Bậc"))
-            .child(head(62., "Hạng TB"))
-            .child(head(66., "Thay đổi"))
-            .child(head(74., "Tỉ lệ nhất"))
-            .child(head(96., "Tần suất"));
+            .text_size(px(text_size::caption()))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tk.text_secondary)
+            // A build has no name to sort by.
+            .child(if builds { div().flex_1().child("Bộ đồ") } else { div().flex_1().flex().child(sort_head(self, table, SortCol::Name, "Trang bị", cx)) })
+            .child(head(34., "Bậc", SortCol::Rank))
+            .child(head(62., "Hạng TB", SortCol::Avg))
+            .child(head(66., "Thay đổi", SortCol::Change))
+            .child(head(74., "Tỉ lệ nhất", SortCol::Win))
+            .child(head(96., "Tần suất", SortCol::Games));
         let shown = self.shown_rows.min(rows.len());
-        let list = rows[..shown].iter().enumerate().map(|(i, r)| {
+        let sorted = self.table_sorts().sorted(table, rows, |r, col| match col {
+            SortCol::Rank => "SABCD".find(r.tier).map(|i| i as f64).into(),
+            SortCol::Avg => r.avg_place.into(),
+            SortCol::Change => r.place_change.into(),
+            SortCol::Win => r.win.into(),
+            SortCol::Games => (r.games as f64).into(),
+            _ => SortValue::text(&snapshot.item_name(&r.items[0])),
+        });
+        let list = sorted.into_iter().take(shown).enumerate().map(|(i, r)| {
             let name = if builds { String::new() } else { snapshot.item_name(&r.items[0]) };
             let build_cell = if builds {
                 h_flex().flex_1().min_w_0().child(item_strip(snapshot, &r.items, 32., &format!("ud-row{i}"), cx))

@@ -4,16 +4,19 @@
 //! more common the query is there than overall.
 
 use super::super::ExplorerScreen;
-use super::explorer_tables::{stat_cells, table_card};
+use super::explorer_tables::{stat_cells, stat_value};
 use crate::design_tokens::{text_size, tokens};
 use crate::game_icons::{IconKind, game_icon};
 use crate::screens::comps_screen::comps::rank_label;
 use crate::ui::ui_layout::toggle_button;
+use crate::ui::ui_table_sort::SortableTables as _;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use tft_core::meta_snapshot::MetaSnapshot;
 use tft_core::metatft_explorer_result::ExplorerResult;
 use tft_core::metatft_explorer_splits::{SplitKind, SplitRow};
+
+const TABLE: &str = "explorer-table-splits";
 
 fn split_title(kind: SplitKind) -> &'static str {
     match kind {
@@ -49,8 +52,9 @@ impl ExplorerScreen {
             _ => "×: phổ biến so với trung bình (×1 = như mọi nơi)",
         };
         let base = result.split.reference_avg(&result.splits, result.stats.avg_place);
-        let rows = result.splits.iter().map(|r| render_split_row(r, base, result.split, snapshot, cx).into_any_element()).collect();
-        table_card(format!("Phân tích thêm: {}", split_title(result.split)), Some(toolbar), hint, "explorer-table-splits".into(), rows, cx)
+        let sorted = self.table_sorts().sorted(TABLE, &result.splits, |r, col| stat_value(&r.stats, col));
+        let rows = sorted.into_iter().map(|r| render_split_row(r, base, result.split, snapshot, cx).into_any_element()).collect();
+        self.table_card(format!("Phân tích thêm: {}", split_title(result.split)), Some(toolbar), hint, TABLE, rows, cx)
     }
 }
 

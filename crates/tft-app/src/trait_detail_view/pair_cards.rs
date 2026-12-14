@@ -6,15 +6,15 @@ use crate::app_navigation::{NavTarget, navigate};
 use crate::design_tokens::{radius, text_size, tokens};
 use crate::format_helpers::{avg_place, pct1};
 use crate::game_icons::{IconKind, game_icon_card};
-use crate::item_detail_view::captions;
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, button_icon, ui_button};
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_captions};
 use crate::unit_detail_view::widgets::{card, card_title, delta_color, muted, num_cell, signed};
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use tft_core::meta_snapshot::MetaSnapshot;
 use tft_core::trait_detail_stats::{TraitDetailData, TraitPairRow};
 
-const COLS: [(f32, &str); 4] = [(52., "Hạng TB"), (54., "Thay đổi"), (52., "Top 4"), (54., "Tần suất")];
+const COLS: [(f32, &str, SortCol); 4] = [(52., "Hạng TB", SortCol::Avg), (54., "Thay đổi", SortCol::Change), (52., "Top 4", SortCol::Top4), (54., "Tần suất", SortCol::Share)];
 const ICON: f32 = 28.;
 
 fn pair_row(snapshot: &MetaSnapshot, kind: IconKind, r: &TraitPairRow, cx: &App) -> Stateful<Div> {
@@ -43,16 +43,24 @@ fn pair_row(snapshot: &MetaSnapshot, kind: IconKind, r: &TraitPairRow, cx: &App)
 impl TraitDetailView {
     /// `rows` = `None` while loading or after a failure (`empty` says which).
     fn pair_card(&self, snapshot: &MetaSnapshot, kind: IconKind, rows: Option<&[TraitPairRow]>, empty: &'static str, cx: &mut Context<Self>) -> Div {
-        let (title, shown) = match kind {
-            IconKind::Item => ("Trang bị tốt nhất", self.items_shown),
-            _ => ("Tướng tốt nhất", self.units_shown),
+        let (title, name, table, shown) = match kind {
+            IconKind::Item => ("Trang bị tốt nhất", "Trang bị", "tdv-items", self.items_shown),
+            _ => ("Tướng tốt nhất", "Tướng", "tdv-units", self.units_shown),
         };
         let rows = rows.unwrap_or_default();
         let c = card(cx).flex_1().min_w(px(340.)).child(card_title(title, cx));
         if rows.is_empty() {
             return c.child(muted(empty, cx));
         }
-        let c = c.child(captions(&COLS, cx)).children(rows.iter().take(shown).map(|r| pair_row(snapshot, kind, r, cx)));
+        let sorted = self.table_sorts().sorted(table, rows, |r, col| match col {
+            SortCol::Avg => r.avg_place.into(),
+            SortCol::Change => r.place_change.into(),
+            SortCol::Top4 => r.top4.into(),
+            SortCol::Share => r.share.into(),
+            _ if kind == IconKind::Item => SortValue::text(&snapshot.item_name(&r.id)),
+            _ => SortValue::text(&snapshot.unit_name(&r.id)),
+        });
+        let c = c.child(sort_captions(self, table, name, &COLS, cx)).children(sorted.into_iter().take(shown).map(|r| pair_row(snapshot, kind, r, cx)));
         if rows.len() <= shown {
             return c;
         }

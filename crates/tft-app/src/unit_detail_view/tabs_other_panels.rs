@@ -9,6 +9,7 @@ use crate::design_tokens::{radius, text_size, tokens};
 use crate::format_helpers::{avg_place, fmt_games, pct, pct1};
 use crate::game_icons::{IconKind, game_icon};
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_head};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -20,6 +21,7 @@ use tft_core::unit_detail_stats::UnitDetailData;
 const MAX_COMPS: usize = 20;
 /// Hottest cells listed under the big heat map.
 const TOP_CELLS: usize = 5;
+const TREND_TABLE: &str = "ud-trend";
 
 impl UnitDetailView {
     /// Meta comps that field this champion, best average placement first.
@@ -99,11 +101,17 @@ impl UnitDetailView {
             .when(comps.is_empty(), |d| d.child(muted("Chưa có đội hình meta nào dùng tướng này.", cx)))
     }
 
-    pub(super) fn trends_panel(&self, data: Option<&UnitDetailData>, loading: bool, cx: &App) -> Div {
+    pub(super) fn trends_panel(&self, data: Option<&UnitDetailData>, loading: bool, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
         let Some(d) = data.filter(|d| !d.trend.is_empty()) else { return v_flex().child(muted(if loading { "Đang tải…" } else { "Chưa có dữ liệu xu hướng." }, cx)) };
-        let head = |w: f32, t: &'static str| div().w(px(w)).flex_none().text_right().text_size(px(text_size::caption())).font_weight(FontWeight::SEMIBOLD).text_color(tk.text_secondary).child(t);
-        let rows = d.trend.iter().map(|p| {
+        let head = |w: f32, t: &'static str, col: SortCol| sort_head(self, TREND_TABLE, col, t, cx).w(px(w)).flex_none().justify_end();
+        let sorted = self.table_sorts().sorted(TREND_TABLE, &d.trend, |p, col| match col {
+            SortCol::Avg => p.avg_place.into(),
+            SortCol::Play => p.pick_rate.into(),
+            SortCol::Games => (p.games as f64).into(),
+            _ => SortValue::Num(p.day as f64),
+        });
+        let rows = sorted.into_iter().map(|p| {
             h_flex()
                 .items_center()
                 .gap(px(10.))
@@ -118,7 +126,19 @@ impl UnitDetailView {
         });
         v_flex()
             .gap(px(2.))
-            .child(h_flex().gap(px(10.)).px(px(8.)).pb(px(4.)).child(div().w(px(130.)).flex_none()).child(div().flex_1()).child(head(60., "Hạng TB")).child(head(60., "Tỉ lệ chọn")).child(head(60., "Số trận")))
+            .child(
+                h_flex()
+                    .gap(px(10.))
+                    .px(px(8.))
+                    .pb(px(4.))
+                    .text_size(px(text_size::caption()))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(div().w(px(130.)).flex_none().flex().child(sort_head(self, TREND_TABLE, SortCol::Name, "Ngày", cx)))
+                    .child(div().flex_1())
+                    .child(head(60., "Hạng TB", SortCol::Avg))
+                    .child(head(60., "Tỉ lệ chọn", SortCol::Play))
+                    .child(head(60., "Số trận", SortCol::Games)),
+            )
             .children(rows)
     }
 }

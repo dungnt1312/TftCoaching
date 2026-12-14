@@ -5,7 +5,7 @@ use super::TraitDetailView;
 use crate::comp_view_parts::trait_unit_count;
 use crate::design_tokens::{radius, tokens};
 use crate::format_helpers::{avg_place, fmt_games, pct1};
-use crate::item_detail_view::captions;
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_captions};
 use crate::unit_detail_view::widgets::{card, card_title, muted, num_cell};
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -13,7 +13,9 @@ use gpui_kit::*;
 use tft_core::meta_snapshot::{CompStats, MetaSnapshot, TraitStat};
 use tft_core::trait_detail_stats::all_breakpoints;
 
-const COLS: [(f32, &str); 5] = [(60., "Hạng TB"), (60., "Top 4"), (60., "Nhất"), (70., "Tỉ lệ chơi"), (70., "Số trận")];
+const TABLE: &str = "tdv-breakpoints";
+const COLS: [(f32, &str, SortCol); 5] =
+    [(60., "Hạng TB", SortCol::Avg), (60., "Top 4", SortCol::Top4), (60., "Nhất", SortCol::Win), (70., "Tỉ lệ chơi", SortCol::Play), (70., "Số trận", SortCol::Games)];
 
 impl TraitDetailView {
     fn breakpoint_row(&self, tier: Option<u8>, label: String, stats: &CompStats, play_rate: f64, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -44,8 +46,17 @@ impl TraitDetailView {
         let Some((all, play_rate)) = all_breakpoints(tiers.iter().copied()) else {
             return c.child(muted("Chưa có dữ liệu trận.", cx));
         };
+        // "Mọi mốc" sums the others up, so it stays on top whatever the order.
+        let sorted = self.table_sorts().sorted(TABLE, tiers.iter().copied(), |t, col| match col {
+            SortCol::Avg => t.stats.avg_place.into(),
+            SortCol::Top4 => t.stats.top4.into(),
+            SortCol::Win => t.stats.win.into(),
+            SortCol::Play => t.play_rate.into(),
+            SortCol::Games => t.stats.games.into(),
+            _ => SortValue::Num(t.tier as f64),
+        });
         let mut rows = vec![self.breakpoint_row(None, "Mọi mốc".into(), &all, play_rate, cx)];
-        rows.extend(tiers.iter().map(|t| self.breakpoint_row(Some(t.tier), format!("{} tướng", trait_unit_count(snapshot, &t.id, t.tier)), &t.stats, t.play_rate, cx)));
-        c.child(captions(&COLS, cx)).children(rows).child(muted("Bấm một mốc để xem tướng và trang bị của riêng mốc đó.", cx))
+        rows.extend(sorted.into_iter().map(|t| self.breakpoint_row(Some(t.tier), format!("{} tướng", trait_unit_count(snapshot, &t.id, t.tier)), &t.stats, t.play_rate, cx)));
+        c.child(sort_captions(self, TABLE, "Mốc", &COLS, cx).pl(px(8.))).children(rows).child(muted("Bấm một mốc để xem tướng và trang bị của riêng mốc đó.", cx))
     }
 }

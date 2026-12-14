@@ -1,8 +1,10 @@
-//! Table pieces of the "Bảng xếp hạng" page: column header and one ladder row. Pure render
-//! helpers (fixed column widths so header and rows line up).
+//! Table pieces of the "Bảng xếp hạng" page: sortable column header, the sort value of a row and one
+//! ladder row (fixed column widths so header and rows line up).
 
+use super::LeaderboardScreen;
 use super::leaderboard_rank_style::{avg_place_color, localize_rank, small_emblem, tier_color};
 use crate::design_tokens::{radius, text_size, tokens};
+use crate::ui::ui_table_sort::{SortCol, SortValue, sort_head};
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -14,9 +16,38 @@ const COL_TIER: f32 = 190.;
 const COL_STAT: f32 = 80.;
 const EMBLEM_PX: f32 = 22.;
 
-pub(super) fn header_row(cx: &App) -> Div {
+pub(super) const TABLE: &str = "ladder";
+
+/// Order of a rank text ("DIAMOND I 34 LP"), higher = better; `None` when unranked.
+fn rating_score(text: &str) -> Option<f64> {
+    const TIERS: [&str; 10] = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"];
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let tier = TIERS.iter().position(|t| words.first().is_some_and(|w| w.eq_ignore_ascii_case(t)))?;
+    let division = match words.get(1) {
+        Some(&"I") => 3.,
+        Some(&"II") => 2.,
+        Some(&"III") => 1.,
+        _ => 0.,
+    };
+    let lp = words.iter().find_map(|w| w.parse::<f64>().ok()).unwrap_or(0.);
+    Some(tier as f64 * 100_000. + division * 10_000. + lp)
+}
+
+pub(super) fn sort_value(e: &LadderEntry, col: SortCol) -> SortValue {
+    match col {
+        SortCol::Tier => rating_score(&e.rating_text).map(|s| -s).into(),
+        SortCol::Games => (e.games as f64).into(),
+        SortCol::Win => e.win_pct().map(f64::from).into(),
+        SortCol::Avg => e.avg_place().map(f64::from).into(),
+        SortCol::Name => SortValue::text(if e.pro_name.is_empty() { &e.riot_id } else { &e.pro_name }),
+        _ => (e.rank as f64).into(),
+    }
+}
+
+pub(super) fn header_row(view: &LeaderboardScreen, cx: &Context<LeaderboardScreen>) -> Div {
     let tk = tokens(cx);
-    let stat = |label: &'static str| div().w(px(COL_STAT)).flex_none().text_right().child(label);
+    let head = |label: &'static str, col: SortCol| sort_head(view, TABLE, col, label, cx);
+    let stat = |label: &'static str, col: SortCol| head(label, col).w(px(COL_STAT)).flex_none().justify_end();
     h_flex()
         .flex_none()
         .h(px(30.))
@@ -28,12 +59,12 @@ pub(super) fn header_row(cx: &App) -> Div {
         .text_size(px(text_size::caption()))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tk.text_secondary)
-        .child(div().w(px(COL_RANK)).flex_none().child("Hạng"))
-        .child(div().w(px(COL_TIER)).flex_none().child("Bậc"))
-        .child(div().flex_1().min_w_0().child("Người chơi"))
-        .child(stat("Số trận"))
-        .child(stat("Top 1"))
-        .child(stat("Hạng TB"))
+        .child(head("Hạng", SortCol::Rank).w(px(COL_RANK)).flex_none())
+        .child(div().w(px(COL_TIER)).flex_none().flex().child(head("Bậc", SortCol::Tier)))
+        .child(div().flex_1().min_w_0().flex().child(head("Người chơi", SortCol::Name)))
+        .child(stat("Số trận", SortCol::Games))
+        .child(stat("Top 1", SortCol::Win))
+        .child(stat("Hạng TB", SortCol::Avg))
 }
 
 /// One row; the caller adds the click handling. Pro ladder rows also show stage name and server.
@@ -85,4 +116,17 @@ pub(super) fn ladder_row(entry: &LadderEntry, id: usize, cx: &App) -> Stateful<D
             Some(a) => stat(format!("{a:.2}")).text_color(avg_place_color(a)),
             None => stat("—".into()),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rating_score;
+
+    #[test]
+    fn rank_texts_order_by_tier_division_then_lp() {
+        let order = ["CHALLENGER I 1114 LP", "GRANDMASTER I 1200 LP", "MASTER I 0 LP", "DIAMOND I 99 LP", "DIAMOND II 100 LP", "GOLD IV 5 LP"];
+        let scores: Vec<f64> = order.iter().map(|t| rating_score(t).unwrap()).collect();
+        assert!(scores.windows(2).all(|w| w[0] > w[1]), "{scores:?}");
+        assert_eq!(rating_score(""), None);
+    }
 }

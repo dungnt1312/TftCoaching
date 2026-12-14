@@ -13,6 +13,7 @@ use crate::design_tokens::{text_size, tokens};
 use crate::entity_hover_card::entity_card_body;
 use crate::game_icons::IconKind;
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, button_icon, ui_button};
+use crate::ui::ui_table_sort::{SortableTables, TableSorts};
 use crate::unit_detail_view::widgets::{card, muted};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
@@ -43,14 +44,25 @@ pub struct TraitDetailView {
     data: Option<Rc<TraitDetailData>>,
     units_shown: usize,
     items_shown: usize,
+    /// Column order the user picked per table.
+    sorts: TableSorts,
     /// Bumped per request; older answers are ignored.
     generation: u64,
+}
+
+impl SortableTables for TraitDetailView {
+    fn table_sorts(&self) -> &TableSorts {
+        &self.sorts
+    }
+    fn table_sorts_mut(&mut self) -> &mut TableSorts {
+        &mut self.sorts
+    }
 }
 
 impl TraitDetailView {
     pub fn new(trait_id: &str, snapshot: Rc<MetaSnapshot>, cx: &mut Context<Self>) -> Self {
         let mut view =
-            Self { trait_id: trait_id.to_string(), snapshot, tier: None, status: Status::Loading, raw: None, data: None, units_shown: PAGE_ROWS, items_shown: PAGE_ROWS, generation: 0 };
+            Self { trait_id: trait_id.to_string(), snapshot, tier: None, status: Status::Loading, raw: None, data: None, units_shown: PAGE_ROWS, items_shown: PAGE_ROWS, sorts: TableSorts::default(), generation: 0 };
         view.reload(cx);
         view
     }

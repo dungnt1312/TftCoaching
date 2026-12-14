@@ -17,11 +17,12 @@ use crate::design_tokens::tokens;
 use crate::ui::ui_badges::Tone;
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
 use crate::ui::ui_feedback::ui_feedback;
+use crate::ui::ui_table_sort::{SortableTables, TableSorts};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::*;
-use leaderboard_row_view::{header_row, ladder_row};
+use leaderboard_row_view::{TABLE, header_row, ladder_row, sort_value};
 use std::ops::Range;
 use std::rc::Rc;
 use tft_core::meta_snapshot::MetaSnapshot;
@@ -50,12 +51,27 @@ pub struct LeaderboardScreen {
     query: String,
     /// Searchable text per entry (same order as the entries), built once per download.
     keys: Vec<SearchKey>,
-    /// Indices of the entries matching `query`, in rank order.
+    /// Indices of the entries matching `query`, in table order (by rank unless a column is picked).
     visible: Vec<usize>,
     scroll: UniformListScrollHandle,
+    /// Column order the user picked per table.
+    sorts: TableSorts,
     /// Bumped per request so a slow response of a previous region cannot overwrite a newer one.
     request_id: u64,
     _subscription: Subscription,
+}
+
+impl SortableTables for LeaderboardScreen {
+    fn table_sorts(&self) -> &TableSorts {
+        &self.sorts
+    }
+    fn table_sorts_mut(&mut self) -> &mut TableSorts {
+        &mut self.sorts
+    }
+    fn table_sort_changed(&mut self) {
+        self.refilter();
+        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
 }
 
 impl LeaderboardScreen {
@@ -77,6 +93,7 @@ impl LeaderboardScreen {
             keys: Vec::new(),
             visible: Vec::new(),
             scroll: UniformListScrollHandle::new(),
+            sorts: TableSorts::default(),
             request_id: 0,
             _subscription: subscription,
         }
@@ -91,6 +108,10 @@ impl LeaderboardScreen {
 
     fn refilter(&mut self) {
         self.visible = (0..self.keys.len()).filter(|&i| self.keys[i].matches(&self.query)).collect();
+        if let LadderState::Ready(entries) = &self.state {
+            let sorted = self.sorts.sorted(TABLE, &self.visible, |&i, col| entries.get(i).map_or(crate::ui::ui_table_sort::SortValue::Missing, |e| sort_value(e, col)));
+            self.visible = sorted.into_iter().copied().collect();
+        }
     }
 
     /// Downloads the ladder of the selected region off the UI thread (`force` = "Làm mới").
@@ -233,7 +254,7 @@ impl LeaderboardScreen {
         .size_full();
         // Scrollbar lives on the non-scrolling parent so the thumb stays put while rows scroll.
         let list_area = div().relative().flex_1().min_h_0().child(list).vertical_scrollbar(&self.scroll);
-        v_flex().flex_1().min_h_0().child(header_row(cx).mr(px(crate::ui::ui_layout::SCROLL_GUTTER))).child(list_area).into_any_element()
+        v_flex().flex_1().min_h_0().child(header_row(self, cx).mr(px(crate::ui::ui_layout::SCROLL_GUTTER))).child(list_area).into_any_element()
     }
 }
 

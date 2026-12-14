@@ -4,11 +4,12 @@
 //! coloured against the query's own average.
 
 use super::super::ExplorerScreen;
-use super::explorer_tables::{stat_cells, table_card};
+use super::explorer_tables::{stat_cells, stat_value};
 use crate::comp_view_parts::{hover_card, trait_count_badge, trait_unit_count};
 use crate::design_tokens::{radius, tokens};
 use crate::game_icons::{IconKind, game_icon};
 use crate::ui::ui_layout::toggle_button;
+use crate::ui::ui_table_sort::SortableTables as _;
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use tft_core::meta_snapshot::MetaSnapshot;
@@ -17,14 +18,17 @@ use tft_core::metatft_explorer_result::ExplorerResult;
 
 /// Traits shown per comp row (highest unit counts first).
 const MAX_COMP_TRAITS: usize = 7;
+const BUILDS_TABLE: &str = "explorer-table-builds";
+const COMPS_TABLE: &str = "explorer-table-exact-comps";
 
 impl ExplorerScreen {
     /// Builds table, only when the query has a unit (the API needs one).
     pub(crate) fn render_builds_table(&self, snapshot: &MetaSnapshot, result: &ExplorerResult, cx: &mut Context<Self>) -> Option<Div> {
         let unit = result.items_on.clone()?;
-        let rows = result.builds.iter().enumerate().map(|(i, b)| self.render_build_row(i, &unit, b, result, snapshot, cx).into_any_element()).collect();
+        let sorted = self.table_sorts().sorted(BUILDS_TABLE, &result.builds, |b, col| stat_value(&b.stats, col));
+        let rows = sorted.into_iter().enumerate().map(|(i, b)| self.render_build_row(i, &unit, b, result, snapshot, cx).into_any_element()).collect();
         let title = format!("Bộ trang bị của {}", snapshot.unit_name(&unit));
-        Some(table_card(title, None, "Bấm để thêm cả bộ vào điều kiện", "explorer-table-builds".into(), rows, cx))
+        Some(self.table_card(title, None, "Bấm để thêm cả bộ vào điều kiện", BUILDS_TABLE, rows, cx))
     }
 
     fn render_build_row(&self, index: usize, unit: &str, build: &BuildRow, result: &ExplorerResult, snapshot: &MetaSnapshot, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -52,9 +56,10 @@ impl ExplorerScreen {
             toggle_button(SharedString::from(format!("explorer-comp-size-{n}")), format!("{n} tướng"), n == self.options.comp_size, false, cx)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_comp_size(n, cx)))
         }));
-        let rows = result.exact_comps.iter().enumerate().map(|(i, c)| render_comp_row(i, c, result, snapshot, cx).into_any_element()).collect();
+        let sorted = self.table_sorts().sorted(COMPS_TABLE, &result.exact_comps, |c, col| stat_value(&c.stats, col));
+        let rows = sorted.into_iter().enumerate().map(|(i, c)| render_comp_row(i, c, result, snapshot, cx).into_any_element()).collect();
         let title = format!("Đội hình đầy đủ ({} tướng)", result.comp_size);
-        table_card(title, Some(toolbar), "Đúng các tướng này trên bàn cuối trận", "explorer-table-exact-comps".into(), rows, cx).min_w(px(640.))
+        self.table_card(title, Some(toolbar), "Đúng các tướng này trên bàn cuối trận", COMPS_TABLE, rows, cx).min_w(px(640.))
     }
 }
 

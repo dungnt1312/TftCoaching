@@ -5,6 +5,7 @@ use super::detail_widgets::{item_icon, muted, section, unit_link, wrap_row};
 use crate::format_helpers::{avg_place, pct};
 use crate::design_tokens::{radius, text_size, tokens};
 use crate::game_icons::{IconKind, game_icon};
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_head};
 use super::comp_detail_view::CompDetailView;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -18,6 +19,7 @@ const MAX_ROWS: usize = 18;
 /// Width of the champion column (portrait + ellipsized name).
 const NAME_W: f32 = 118.;
 const ALT_BUILDS: usize = 3;
+const UNITS_TABLE: &str = "comp-units";
 /// Star levels below this share are noise ("1★ 1%") and only make the column overflow.
 const MIN_STAR_SHARE: f64 = 0.10;
 
@@ -71,17 +73,22 @@ impl CompDetailView {
         if has_builds {
             root = root.child(section("Trang bị chủ lực & phương án thay thế", cx).children(carry_blocks));
         }
-        let units: Vec<_> = d.units.iter().filter(|u| u.play_rate >= MIN_PLAY_RATE).take(MAX_ROWS).collect();
+        let units = self.table_sorts().sorted(UNITS_TABLE, d.units.iter().filter(|u| u.play_rate >= MIN_PLAY_RATE).take(MAX_ROWS), |u, col| match col {
+            SortCol::Play => u.play_rate.into(),
+            SortCol::Avg => u.avg_place.into(),
+            _ => SortValue::text(&snapshot.unit_name(&u.unit)),
+        });
         let has_units = !units.is_empty();
         if has_units {
+            let head = |w: f32, label: &'static str, col: SortCol| div().flex_none().w(px(w)).flex().child(sort_head(self, UNITS_TABLE, col, label, cx));
             let header = h_flex()
                 .gap(px(8.))
                 .px(px(8.))
                 .text_size(px(text_size::micro()))
                 .text_color(tk.text_secondary)
-                .child(div().flex_none().w(px(NAME_W)).child("Tướng"))
-                .child(div().flex_none().w(px(46.)).child("Chơi"))
-                .child(div().flex_none().w(px(50.)).child("Hạng TB"))
+                .child(head(NAME_W, "Tướng", SortCol::Name))
+                .child(head(46., "Chơi", SortCol::Play))
+                .child(head(50., "Hạng TB", SortCol::Avg))
                 .child(div().flex_1().min_w_0().child("Sao"));
             root = root.child(section("Tướng trong đội hình", cx).child(header).children(units.into_iter().map(|u| {
                 let stars: Vec<String> = u.stars.iter().filter(|s| s.share >= MIN_STAR_SHARE).map(|s| format!("{}★ {}", s.star, pct(s.share))).collect();

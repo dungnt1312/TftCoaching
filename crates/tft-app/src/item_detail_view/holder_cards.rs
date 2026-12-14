@@ -8,6 +8,7 @@ use crate::design_tokens::{text_size, tokens};
 use crate::format_helpers::{avg_place, fmt_games, pct1};
 use crate::game_icons::{IconKind, game_icon};
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
+use crate::ui::ui_table_sort::{SortCol, SortValue, SortableTables as _, sort_captions};
 use crate::unit_detail_view::widgets::{card, card_title, delta_color, muted, num_cell, signed};
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
@@ -15,6 +16,20 @@ use tft_core::item_detail_stats::{HolderRow, ItemDetailData};
 use tft_core::meta_snapshot::MetaSnapshot;
 
 const TOP_HOLDERS: usize = 6;
+const ALL_TABLE: &str = "idv-holders";
+
+fn holder_value(snapshot: &MetaSnapshot, r: &HolderRow, col: SortCol) -> SortValue {
+    match col {
+        SortCol::Avg => r.avg_place.into(),
+        SortCol::Change => r.place_change.into(),
+        SortCol::Top4 => r.top4.into(),
+        SortCol::Win => r.win.into(),
+        SortCol::Play => r.play_rate.into(),
+        SortCol::Share => r.item_share.into(),
+        SortCol::Games => (r.games as f64).into(),
+        _ => SortValue::text(&snapshot.unit_name(&r.unit)),
+    }
+}
 
 /// Unit portrait + name, linking to the champion page.
 pub(super) fn unit_link(snapshot: &MetaSnapshot, unit: &str, size: f32, scope: &str, cx: &App) -> Stateful<Div> {
@@ -26,7 +41,7 @@ pub(super) fn unit_link(snapshot: &MetaSnapshot, unit: &str, size: f32, scope: &
 }
 
 /// Right-aligned column captions.
-pub(crate) fn captions(cols: &[(f32, &'static str)], cx: &App) -> Div {
+fn captions(cols: &[(f32, &'static str)], cx: &App) -> Div {
     let tk = tokens(cx);
     h_flex().gap(px(6.)).child(div().flex_1()).children(cols.iter().map(|(w, t)| div().w(px(*w)).flex_none().text_right().text_size(px(text_size::micro())).text_color(tk.text_secondary).child(*t)))
 }
@@ -57,9 +72,18 @@ impl ItemDetailView {
     pub(super) fn holder_table(&self, snapshot: &MetaSnapshot, data: Option<&ItemDetailData>, loading: bool, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
         let all: &[HolderRow] = data.map_or(&[], |d| &d.holders);
-        let cols = [(60., "Hạng TB"), (64., "Thay đổi"), (60., "Top 4"), (60., "Nhất"), (70., "Tỉ lệ chơi"), (70., "% món này"), (70., "Số trận")];
-        let mut c = card(cx).w_full().child(card_title(format!("Tất cả tướng cầm ({})", all.len()), cx)).child(captions(&cols, cx));
-        c = c.children(all.iter().take(self.shown_rows).map(|r| {
+        let cols = [
+            (60., "Hạng TB", SortCol::Avg),
+            (64., "Thay đổi", SortCol::Change),
+            (60., "Top 4", SortCol::Top4),
+            (60., "Nhất", SortCol::Win),
+            (70., "Tỉ lệ chơi", SortCol::Play),
+            (70., "% món này", SortCol::Share),
+            (70., "Số trận", SortCol::Games),
+        ];
+        let mut c = card(cx).w_full().child(card_title(format!("Tất cả tướng cầm ({})", all.len()), cx)).child(sort_captions(self, ALL_TABLE, "Tướng", &cols, cx));
+        let sorted = self.table_sorts().sorted(ALL_TABLE, all, |r, col| holder_value(snapshot, r, col));
+        c = c.children(sorted.into_iter().take(self.shown_rows).map(|r| {
             h_flex()
                 .items_center()
                 .gap(px(6.))

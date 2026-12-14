@@ -11,11 +11,9 @@ mod header_card;
 mod holder_cards;
 mod stage_cards;
 
-/// Shared with the trait detail view.
-pub(crate) use holder_cards::captions;
-
 use crate::design_tokens::{text_size, tokens};
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
+use crate::ui::ui_table_sort::{SortableTables, TableSorts};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use std::rc::Rc;
@@ -43,13 +41,24 @@ pub struct ItemDetailView {
     /// Stage whose holders the "Cầm ở giai đoạn" card lists.
     stage: u8,
     shown_rows: usize,
+    /// Column order the user picked per table.
+    sorts: TableSorts,
     /// Bumped per request; older answers are ignored.
     generation: u64,
 }
 
+impl SortableTables for ItemDetailView {
+    fn table_sorts(&self) -> &TableSorts {
+        &self.sorts
+    }
+    fn table_sorts_mut(&mut self) -> &mut TableSorts {
+        &mut self.sorts
+    }
+}
+
 impl ItemDetailView {
     pub fn new(item: &str, snapshot: Rc<MetaSnapshot>, cx: &mut Context<Self>) -> Self {
-        let mut view = Self { item: item.to_string(), snapshot, status: Status::Loading, raw: None, data: None, stage: 2, shown_rows: PAGE_ROWS, generation: 0 };
+        let mut view = Self { item: item.to_string(), snapshot, status: Status::Loading, raw: None, data: None, stage: 2, shown_rows: PAGE_ROWS, sorts: TableSorts::default(), generation: 0 };
         view.reload(cx);
         view
     }

@@ -13,6 +13,7 @@ mod player;
 
 use gpui_kit::component::scroll::ScrollableElement as _;
 use crate::comp_view_parts::new_search_input;
+use crate::ui::ui_table_sort::{SortableTables, TableSorts};
 use crate::design_tokens::tokens;
 use crate::ui::ui_badges::Tone;
 use crate::ui::ui_feedback::ui_feedback;
@@ -102,6 +103,8 @@ pub struct PlayerScreen {
     lp_window: LpWindow,
     /// "Lịch Sử ĐNG" lists every set (else the first three).
     show_all_seasons: bool,
+    /// Column order the user picked per table.
+    sorts: TableSorts,
     /// Width of the result area, measured each frame (`width_tracker`).
     page_width: Rc<std::cell::Cell<f32>>,
     /// Search box over the match list (unit / item / trait names) + its normalized text.
@@ -129,6 +132,15 @@ pub struct PlayerScreen {
     /// Copy button just used: (match key, which) — shows "Đã sao chép" for ~2 s.
     copied: Option<(String, CopyKind)>,
     _subscriptions: Vec<Subscription>,
+}
+
+impl SortableTables for PlayerScreen {
+    fn table_sorts(&self) -> &TableSorts {
+        &self.sorts
+    }
+    fn table_sorts_mut(&mut self) -> &mut TableSorts {
+        &mut self.sorts
+    }
 }
 
 impl PlayerScreen {
@@ -166,6 +178,7 @@ impl PlayerScreen {
             },
             lp_window: LpWindow::Last100,
             show_all_seasons: false,
+            sorts: TableSorts::default(),
             page_width: Rc::new(std::cell::Cell::new(1000.)),
             match_search,
             match_query: String::new(),

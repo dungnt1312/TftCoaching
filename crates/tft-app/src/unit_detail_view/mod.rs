@@ -18,6 +18,7 @@ pub(crate) mod widgets;
 
 use crate::design_tokens::{text_size, tokens};
 use crate::ui::ui_button::{ButtonSize, ButtonVariant, ui_button};
+use crate::ui::ui_table_sort::{SortableTables, TableSorts};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use std::rc::Rc;
@@ -74,8 +75,19 @@ pub struct UnitDetailView {
     raw: Option<Rc<UnitDetailRaw>>,
     data: Option<Rc<UnitDetailData>>,
     shown_rows: usize,
+    /// Column order the user picked per table.
+    sorts: TableSorts,
     /// Bumped per request; older answers are ignored.
     generation: u64,
+}
+
+impl SortableTables for UnitDetailView {
+    fn table_sorts(&self) -> &TableSorts {
+        &self.sorts
+    }
+    fn table_sorts_mut(&mut self) -> &mut TableSorts {
+        &mut self.sorts
+    }
 }
 
 impl UnitDetailView {
@@ -90,6 +102,7 @@ impl UnitDetailView {
             raw: None,
             data: None,
             shown_rows: PAGE_ROWS,
+            sorts: TableSorts::default(),
             generation: 0,
         };
         view.reload(cx);
