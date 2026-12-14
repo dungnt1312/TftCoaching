@@ -1,12 +1,12 @@
 //! Page layout of the "Lịch sử đấu" screen, following MetaTFT's player page: the search bar, the
-//! queue tabs, then a fixed left column (profile card) next to the right column — the top card
-//! ("20 Trận Gần Nhất" | LP chart), the section tabs (matches / stats / insight) with their
-//! trailing controls, and the active section's content.
+//! queue tabs, then the overview row — profile card next to the top card ("20 Trận Gần Nhất" | LP
+//! chart) — and below it, across the whole page, the section tabs (matches / stats / insight) with
+//! their trailing controls and the active section's content.
 
 use super::super::{LookupState, MatchWindow, PAGE, PlayerScreen, PlayerTab, TABS};
 use super::player_history_insights_view::render_history_insights;
 use super::player_match_row::{match_row_frame, render_match_row};
-use super::player_overview_cards::{render_placement_chart, render_season_ranks, render_stat_tiles};
+use super::player_overview_cards::{SEASONS_SHOWN, SeasonLayout, render_placement_chart, render_season_ranks, render_stat_tiles};
 use super::player_profile_card::{LEFT_COLUMN_W, render_profile_card};
 use super::player_top_picks::render_top_picks;
 use crate::comp_view_parts::search_box;
@@ -25,10 +25,22 @@ use tft_core::player_profile_insights::{PlayerInsights, QueueFilter, filter_matc
 use tft_core::player_style_tags::STYLE_GAMES;
 
 use super::super::QUEUES;
+use super::player_lp_trend_card::LP_CHART_MIN_W;
+use super::player_recent_matches_card::RECENT_BLOCK_W;
 use super::player_region_picker::SEARCH_ROW_H;
 
 /// Smallest width of the right column before the page scrolls sideways instead.
 const RIGHT_COLUMN_MIN_W: f32 = 560.;
+const COLUMN_GAP: f32 = 12.;
+/// Padding + border of a `ui_card`, both sides.
+const CARD_INSET: f32 = 30.;
+/// Narrowest page where the LP chart fits beside "20 Trận Gần Nhất". From there on the top card is
+/// short, so "Lịch Sử ĐNG" moves from the profile card to a strip under it: both columns then end
+/// at about the same height and leave no hole above the full-width tabs.
+const WIDE_PAGE_W: f32 = LEFT_COLUMN_W + COLUMN_GAP + CARD_INSET + RECENT_BLOCK_W + TOP_CARD_GAP + LP_CHART_MIN_W;
+const TOP_CARD_GAP: f32 = 24.;
+const SEASON_TILE_MIN_W: f32 = 222.;
+const SEASON_TILE_GAP: f32 = 8.;
 
 impl PlayerScreen {
     /// MetaTFT's search row: region picker ("VN ▾"), the Riot ID box (✕ + dropdown), "Tìm Kiếm"
@@ -119,7 +131,7 @@ impl PlayerScreen {
             .flex_row()
             .flex_wrap()
             .items_start()
-            .gap(px(24.))
+            .gap(px(TOP_CARD_GAP))
             .child(self.render_recent_matches(&recent, &style, cx))
             .child(self.render_lp_trend(profile, cx));
         let content = match self.tab {
@@ -133,18 +145,57 @@ impl PlayerScreen {
             PlayerTab::Insights => render_history_insights(snapshot, history, &matches, cx).into_any_element(),
         };
         let current_set = snapshot.set_name.trim_start_matches(|c: char| !c.is_ascii_digit()).to_string();
-        let seasons = render_season_ranks(profile, &current_set, self.show_all_seasons, cx.listener(|this, _, _, cx| {
+        // Width measured last frame (window, sidebar and chat panel all change it).
+        let page_w = self.page_width.get();
+        let wide = page_w >= WIDE_PAGE_W;
+        let season_layout = if wide {
+            // Exactly one full line of tiles until "Xem thêm".
+            let space = page_w - LEFT_COLUMN_W - COLUMN_GAP - CARD_INSET;
+            let per_line = (((space + SEASON_TILE_GAP) / (SEASON_TILE_MIN_W + SEASON_TILE_GAP)) as usize).max(SEASONS_SHOWN);
+            SeasonLayout { shown: per_line, tile_w: Some(((space + SEASON_TILE_GAP) / per_line as f32 - SEASON_TILE_GAP).floor()) }
+        } else {
+            SeasonLayout { shown: SEASONS_SHOWN, tile_w: None }
+        };
+        let seasons = render_season_ranks(profile, &current_set, self.show_all_seasons, season_layout, cx.listener(|this, _, _, cx| {
             this.show_all_seasons = !this.show_all_seasons;
             cx.notify();
         }), cx);
-        let left = v_flex().flex_none().w(px(LEFT_COLUMN_W)).gap(px(12.)).child(render_profile_card(profile, &all_of_queue, queue_note, &style, seasons, cx));
-        let right = v_flex().flex_1().min_w(px(RIGHT_COLUMN_MIN_W)).gap(px(12.)).child(top_card).child(self.render_tab_bar(cx)).child(content);
+        let (left_seasons, right_seasons) = if wide { (None, seasons) } else { (seasons, None) };
+        // Both columns stretch to the taller one, so their cards end on the same line.
+        let left = v_flex().flex_none().w(px(LEFT_COLUMN_W)).child(render_profile_card(profile, &all_of_queue, queue_note, &style, left_seasons, cx).flex_grow(1.));
+        let right = v_flex()
+            .flex_1()
+            .min_w(px(RIGHT_COLUMN_MIN_W))
+            .gap(px(12.))
+            .child(top_card.flex_grow(1.))
+            .children(right_seasons.map(|s| ui_card(cx).child(s)));
         v_flex()
+            .relative()
             .gap(px(12.))
             .pb(px(16.))
+            .child(self.width_tracker())
             .child(self.render_queue_tabs(cx))
-            .child(h_flex().items_start().gap(px(12.)).child(left).child(right))
+            .child(h_flex().items_stretch().gap(px(COLUMN_GAP)).child(left).child(right))
+            .child(self.render_tab_bar(cx))
+            .child(content)
             .into_any_element()
+    }
+
+    /// Invisible layer that records the page width for the next frame (redraws when it changed).
+    fn width_tracker(&self) -> impl IntoElement + use<> {
+        let measured = self.page_width.clone();
+        canvas(
+            move |bounds, window, _| {
+                let w = f32::from(bounds.size.width);
+                if (w - measured.get()).abs() > 1. {
+                    measured.set(w);
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full()
     }
 
     /// Paged match list (filtered by queue + search text); clicking a match opens its lobby /

@@ -1,9 +1,9 @@
 //! "Lịch sử đấu" page (nav key `player`): look up a Riot ID on a region and show it the way
-//! MetaTFT's player page does — queue tabs on top, a left profile card (rank emblem, ladder
-//! position, summary, player tags, earlier sets) and a right column with the top card (20 latest
-//! matches: spread, stats, playstyle | LP chart) and three tabs: "Trận Gần Đây" (matches; each
-//! opens a lobby + post-game analysis, searchable by champion / item / trait), "Thống Kê" (stats,
-//! most played) and "Insight".
+//! MetaTFT's player page does — queue tabs on top, a row with the profile card (rank emblem, ladder
+//! position, summary, player tags) and the top card (20 latest matches: spread, stats, playstyle |
+//! LP chart), then across the whole page three tabs: "Trận Gần Đây" (matches; each opens a lobby +
+//! post-game analysis, searchable by champion / item / trait), "Thống Kê" (stats, most played) and
+//! "Insight".
 //! The fetch is blocking, so it runs on the background executor; rendering only reads the cached
 //! `PlayerProfile` + the insights of the current filter (recomputed when the filter changes).
 //! Layout lives in `player/player_page_layout.rs`, data actions in `player/player_lookup_actions.rs`.
@@ -102,6 +102,8 @@ pub struct PlayerScreen {
     lp_window: LpWindow,
     /// "Lịch Sử ĐNG" lists every set (else the first three).
     show_all_seasons: bool,
+    /// Width of the result area, measured each frame (`width_tracker`).
+    page_width: Rc<std::cell::Cell<f32>>,
     /// Search box over the match list (unit / item / trait names) + its normalized text.
     match_search: Entity<InputState>,
     match_query: String,
@@ -164,6 +166,7 @@ impl PlayerScreen {
             },
             lp_window: LpWindow::Last100,
             show_all_seasons: false,
+            page_width: Rc::new(std::cell::Cell::new(1000.)),
             match_search,
             match_query: String::new(),
             view_cache: RefCell::default(),

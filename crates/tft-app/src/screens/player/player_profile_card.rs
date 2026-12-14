@@ -1,6 +1,6 @@
 //! Left column card of the "Lịch sử đấu" page (MetaTFT layout): big rank emblem, Riot ID, rank
-//! line, region chip, ladder position, the "Tổng Kết" tiles, the "Thẻ Người Chơi" pills and the
-//! ranks of earlier sets.
+//! line, region chip, ladder position, the "Tổng Kết" tiles, the "Thẻ Người Chơi" pills and, on a
+//! narrow page, the ranks of earlier sets.
 
 use super::player_overview_cards::thousands;
 use super::player_profile_icon_view::profile_icon;

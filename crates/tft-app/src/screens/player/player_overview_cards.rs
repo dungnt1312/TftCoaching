@@ -1,5 +1,5 @@
 //! "Thống Kê" tab pieces of the "Lịch sử đấu" page (stat tiles of the filtered window, placement
-//! spread bars) and the left card's ranks of earlier sets. Pure render functions over `PlayerProfile` /
+//! spread bars) and the ranks of earlier sets. Pure render functions over `PlayerProfile` /
 //! `PlayerInsights`.
 
 use super::player_rank_format::{avg_place_color, localize_rank, medal_color, rank_tier_color, signed_lp};
@@ -120,16 +120,26 @@ pub(crate) fn render_placement_chart(title: impl Into<SharedString>, placements:
     panel(title, cx).flex_1().min_w(px(300.)).child(placement_bars(placements, CHART_H, cx))
 }
 
-/// Seasons listed before "Xem thêm" (MetaTFT shows three).
-const SEASONS_SHOWN: usize = 3;
+/// Seasons listed before "Xem thêm" in the profile card (MetaTFT shows three).
+pub(crate) const SEASONS_SHOWN: usize = 3;
 
-/// "Lịch Sử ĐNG" section of the left profile card (MetaTFT's "LP History"): the current set
-/// (highlighted, current rank + games) then earlier sets — set chip, small emblem, rank over games;
-/// the peak is the row tooltip. Only `SEASONS_SHOWN` rows until `show_all`; `on_toggle` flips it.
+/// How `render_season_ranks` lays its entries out.
+#[derive(Clone, Copy)]
+pub(crate) struct SeasonLayout {
+    /// Entries listed before "Xem thêm".
+    pub shown: usize,
+    /// `Some(width)` = tiles of that width side by side (wrapping); `None` = stacked rows.
+    pub tile_w: Option<f32>,
+}
+
+/// "Lịch Sử ĐNG" (MetaTFT's "LP History"): the current set (highlighted, current rank + games) then
+/// earlier sets — set chip, small emblem, rank over games; the peak is the tooltip. Only
+/// `layout.shown` entries until `show_all`; `on_toggle` flips it.
 pub(crate) fn render_season_ranks(
     profile: &PlayerProfile,
     current_set: &str,
     show_all: bool,
+    layout: SeasonLayout,
     on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Option<Div> {
@@ -139,8 +149,8 @@ pub(crate) fn render_season_ranks(
     if all.is_empty() {
         return None;
     }
-    let hidden = all.len().saturating_sub(SEASONS_SHOWN);
-    let rows = all.iter().take(if show_all { all.len() } else { SEASONS_SHOWN }).map(|&(is_current, s)| {
+    let hidden = all.len().saturating_sub(layout.shown);
+    let rows = all.iter().take(if show_all { all.len() } else { layout.shown }).map(|&(is_current, s)| {
         let peak: Option<SharedString> = (!s.peak_text.is_empty()).then(|| format!("Đỉnh mùa {}: {}", s.set_label, dng_label(&localize_rank(&s.peak_text))).into());
         h_flex()
             .id(SharedString::from(format!("past-season-{}-{is_current}", s.set_label)))
@@ -149,6 +159,7 @@ pub(crate) fn render_season_ranks(
             .px(px(6.))
             .py(px(4.))
             .rounded(px(radius::MD))
+            .when_some(layout.tile_w, |d, w| d.flex_none().w(px(w)).when(!is_current, |d| d.border_1().border_color(tk.border)))
             .when(is_current, |d| d.bg(tk.fill_secondary).border_1().border_color(rank_tier_color(&s.rating_text).opacity(0.6)))
             .child(
                 div()
@@ -187,7 +198,8 @@ pub(crate) fn render_season_ranks(
             .child(crate::ui::ui_button::button_icon(if show_all { "chevron-up" } else { "chevron-down" }, 12.))
             .on_click(on_toggle)
     });
-    Some(v_flex().gap(px(8.)).child(section_heading("Lịch Sử ĐNG", Some("Xếp hạng".to_string()), cx)).child(v_flex().gap(px(4.)).children(rows)).children(toggle))
+    let list = if layout.tile_w.is_some() { h_flex().flex_wrap().gap(px(8.)) } else { v_flex().gap(px(4.)) };
+    Some(v_flex().gap(px(8.)).child(section_heading("Lịch Sử ĐNG", Some("Xếp hạng".to_string()), cx)).child(list.children(rows)).children(toggle))
 }
 #[cfg(test)]
 mod tests {

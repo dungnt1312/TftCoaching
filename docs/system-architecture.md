@@ -365,14 +365,16 @@ the modal adds "Đội hình dùng …" below.
   popup, Riot ID box with ✕, "Tìm Kiếm" — an empty box looks up the owner from Cài đặt › Tài khoản,
   `owner_player`; none set → the dropdown explains how, linking `NavTarget::OpenAccountSettings`), then
   underline queue tabs (Tất cả chế độ / Xếp hạng / Thường, drive every number on the page), then
-  two columns. Left (260px, spans the page) = `player_profile_card` (big rank emblem, Riot ID,
+  the overview row of two columns stretched to one height. Left (260px) = `player_profile_card` (big rank emblem, Riot ID,
   rank line in ĐNG, region chip, ladder, "Tổng Kết" tiles, "Thẻ Người Chơi" pills, "Lịch Sử ĐNG"
-  = current set highlighted + earlier sets, 3 shown then "Xem thêm", peak as tooltip). The profile
+  = current set highlighted + earlier sets, 3 shown then "Xem thêm", peak as tooltip; on a page wide
+  enough for the chart beside the medal strip it is a tile strip under the top card instead, so the
+  columns end together). The profile
   icon (`profile_icon_cache`, MetaTFT CDN `profileicons/profileicon<id>.png` → `icons/profile/<id>.png`)
   sits in the emblem's crest. Right = top card (`player_recent_matches_card`: 2-row
   medal strip + 1st..8th bars next to 3 stacked tiles, "Phong Cách Chơi" sliders | 
   `player_lp_trend_card`: LP `LineChart`, gridlines on 100-LP divisions, "dd/mm" axis, window
-  toggles 20/50/100/cả mùa; wraps under when narrow), then underline tabs "Trận Gần Đây" /
+  toggles 20/50/100/cả mùa; wraps under when narrow). Below the row, full page width: underline tabs "Trận Gần Đây" /
   "Thống Kê" / "Insight" with the match search box or window toggles on the right. Match rows use
   the comps-row frame (`match_row_frame`: 4px placement-coloured bar, neutral border, accent when
   open): placement + queue, time, length · last round (lobby rank = tooltip); level badge over LP

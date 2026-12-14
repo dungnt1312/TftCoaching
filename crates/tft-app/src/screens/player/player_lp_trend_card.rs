@@ -15,6 +15,8 @@ use gpui_kit::*;
 use tft_core::player_profile::{LpPoint, PlayerProfile};
 
 const CHART_H: f32 = 320.;
+/// Narrower than this the chart wraps under "20 Trận Gần Nhất".
+pub(crate) const LP_CHART_MIN_W: f32 = 320.;
 /// Gridline spacings tried in order (a tier is 400 rating points, a division 100).
 const STEPS: [i32; 5] = [100, 200, 400, 800, 1600];
 /// Most gridlines the chart should have.
@@ -151,7 +153,7 @@ impl PlayerScreen {
         };
         v_flex()
             .flex_1()
-            .min_w(px(320.))
+            .min_w(px(LP_CHART_MIN_W))
             .gap(px(10.))
             .child(h_flex().flex_wrap().justify_between().items_center().gap(px(8.)).child(section_title("Biến Động ĐNG", Some("Xếp hạng".into()), cx)).child(h_flex().gap(px(4.)).children(chips)))
             .child(body)
