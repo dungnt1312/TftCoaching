@@ -15,7 +15,7 @@ use crate::meta_snapshot_builder::split_trait_tier;
 use crate::metatft_raw_models::{RawCountAvg, null_as_default};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Deserializer};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const COMPS_API: &str = "https://api-hc.metatft.com/tft-comps-api";
 /// A comp's detail is reused for 3 hours without asking MetaTFT again.
@@ -46,6 +46,8 @@ pub struct CompDetails {
     pub units: Vec<UnitDetail>,
     /// Alternative builds per unit id, best score first (the most common build is usually first).
     pub builds: HashMap<String, Vec<UnitBuild>>,
+    /// Every item seen in any build of the comp (`builds` keeps only the best few per unit), sorted.
+    pub build_items: Vec<String>,
     /// Board variants by final level, best score first.
     pub options: BTreeMap<u8, Vec<BoardOption>>,
     /// Early boards by level, most played first.
@@ -389,6 +391,7 @@ fn normalize(comp_id: &str, r: RawResults) -> CompDetails {
         .filter(|(_, cells)| !cells.is_empty())
         .collect();
 
+    let build_items: Vec<String> = r.builds.iter().flat_map(|b| b.build_name.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
     let pro_guides = normalize_pro_guides(r.pro_comps);
     let augments = merge_guide_augments(pro_guides.iter().map(|g| g.augments.as_slice()));
     CompDetails {
@@ -401,6 +404,7 @@ fn normalize(comp_id: &str, r: RawResults) -> CompDetails {
         avg_rerolls,
         units,
         builds: group_builds(r.builds),
+        build_items,
         options: level_keyed(
             r.options.into_iter().map(|(k, mut rows)| {
                 rows.sort_by(|a, b| b.score.total_cmp(&a.score));

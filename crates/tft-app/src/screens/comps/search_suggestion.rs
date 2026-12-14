@@ -54,16 +54,21 @@ pub struct SearchDropdown {
     pub scroll: ScrollHandle,
     /// Entities the meta comps use; rebuilt when the snapshot or the loaded details change.
     index: EntityIndex,
-    index_key: (usize, usize),
+    index_key: u64,
     /// What `rows` was computed for.
     shown_query: String,
     shown_quick: CompQuickFilter,
-    shown_index_key: (usize, usize),
+    shown_index_key: u64,
 }
 
 impl SearchDropdown {
     pub fn visible(&self) -> bool {
         self.open && !self.rows.is_empty()
+    }
+
+    /// Also the choices of the "Bộ lọc" panel.
+    pub fn index(&self) -> &EntityIndex {
+        &self.index
     }
 }
 
@@ -71,10 +76,10 @@ impl CompsScreen {
     /// Recomputes the suggestions when the text, the quick filter or the data they depend on
     /// changed; typing (a new query) reopens the list and resets the highlight to the first row.
     pub(crate) fn refresh_search_dropdown(&mut self, snapshot: &std::rc::Rc<MetaSnapshot>) {
-        let key = (std::rc::Rc::as_ptr(snapshot) as usize, self.details.len());
+        let key = self.facts_revision;
         if self.search_dd.index_key != key || (self.search_dd.index.is_empty() && !snapshot.comps.is_empty()) {
-            let details = &self.details;
-            self.search_dd.index = build_entity_index(snapshot, |c| details.get(&c.id).map(|d| d.augments.iter().map(|a| a.id.clone()).collect()));
+            let facts = &self.facts;
+            self.search_dd.index = build_entity_index(snapshot, |c| facts.get(&c.id));
             self.search_dd.index_key = key;
         }
         let dd = &self.search_dd;

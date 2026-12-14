@@ -12,7 +12,9 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use tft_core::comp_details::CompDetails;
+use tft_core::comp_filter_facts::{AugmentMentions, CompFacts};
 use tft_core::comp_quick_filter::CompQuickFilter;
+use tft_core::comp_search_suggest::Section;
 use tft_core::meta_snapshot::MetaSnapshot;
 use tft_core::meta_stats_filter::StatsFilter;
 use tft_core::metatft_games_summary::GamesSummary;
@@ -61,9 +63,18 @@ pub struct CompsScreen {
     quick: CompQuickFilter,
     /// Suggestions under the search box (`comps/search_suggestion.rs`).
     search_dd: comps::search_suggestion::SearchDropdown,
-    picker_searches: [Entity<InputState>; 3],
-    picker_queries: [String; 3],
-    _picker_subscriptions: Vec<Subscription>,
+    /// Open tab of the "Bộ lọc" panel, its search box and normalized text.
+    filter_tab: Section,
+    filter_search: Entity<InputState>,
+    filter_query: String,
+    _filter_subscription: Subscription,
+    /// Items and augments each comp can be filtered by, keyed by comp id.
+    facts: HashMap<String, CompFacts>,
+    augment_mentions: AugmentMentions,
+    /// Bumped whenever `facts` change; the search / panel index is rebuilt when it differs.
+    facts_revision: u64,
+    /// The background detail prefetch is running.
+    prefetching: bool,
     /// Pre-normalized searchable text per `snapshot.comps` entry.
     search_index: Vec<SearchKey>,
     /// Sorted units / traits per `snapshot.comps` entry (render only builds elements).
@@ -101,24 +112,13 @@ impl CompsScreen {
         // Saved teams change in the builder (save / delete / AI chat): redraw the count + list.
         let builder_observer = cx.observe(&builder, |_, _, cx| cx.notify());
         let search = new_search_input("Tìm đội hình, tướng, tộc/hệ, trang bị, lõi…", window, cx);
-        // One box per picker row (Tướng / Trang bị / Lõi), indexed like `PickerKind::index`.
-        let picker_searches = [
-            new_search_input("Tìm tướng", window, cx),
-            new_search_input("Tìm đồ", window, cx),
-            new_search_input("Tìm lõi", window, cx),
-        ];
-        let picker_subscriptions: Vec<Subscription> = picker_searches
-            .iter()
-            .enumerate()
-            .map(|(i, input)| {
-                cx.subscribe(input, move |this, input, event: &InputEvent, cx| {
-                    if let InputEvent::Change = event {
-                        this.picker_queries[i] = normalize(&input.read(cx).value());
-                        cx.notify();
-                    }
-                })
-            })
-            .collect();
+        let filter_search = new_search_input("Tìm trong bộ lọc…", window, cx);
+        // Redraw on typing; the render reads the text.
+        let filter_subscription = cx.subscribe(&filter_search, |_, _, event: &InputEvent, cx| {
+            if let InputEvent::Change = event {
+                cx.notify();
+            }
+        });
         let subscription = cx.subscribe(&search, |this, search, event: &InputEvent, cx| match event {
             InputEvent::Change => {
                 this.query = normalize(&search.read(cx).value());
@@ -151,9 +151,14 @@ impl CompsScreen {
             show_situational: false,
             quick: CompQuickFilter::default(),
             search_dd: Default::default(),
-            picker_searches,
-            picker_queries: Default::default(),
-            _picker_subscriptions: picker_subscriptions,
+            filter_tab: comps::quick_filter_picker::tab_from_dev_env(),
+            filter_search,
+            filter_query: String::new(),
+            _filter_subscription: filter_subscription,
+            facts: HashMap::new(),
+            augment_mentions: AugmentMentions::default(),
+            facts_revision: 0,
+            prefetching: false,
             search_index: Vec::new(),
             row_layouts: Vec::new(),
             copied_comp: None,
@@ -191,11 +196,8 @@ impl CompsScreen {
         // Dev filter only when asked for: it must not overwrite a cross-link filter set before the first snapshot.
         if first_snapshot && std::env::var_os("TFT_COMPS_FILTER").is_some() {
             self.quick = comps::quick_filter_state::dev_filter_from_env();
-            // Screenshots of the panel: `TFT_COMPS_FILTER=open,...` opens it.
-            if comps::quick_filter_picker::PickerKind::open_from_dev_env() {
-                self.filters_open = true;
-            }
         }
+        self.rebuild_facts(&snapshot);
         self.snapshot = Some(snapshot);
         self.rebuild_view();
         let exists = |id: &String| self.snapshot.as_ref().is_some_and(|s| s.comps.iter().any(|c| &c.id == id));
@@ -203,7 +205,7 @@ impl CompsScreen {
             self.selected = self.view.first().and_then(|&i| self.snapshot.as_ref().map(|s| s.comps[i].id.clone()));
         }
         // Dev aid (screenshots): TFT_COMPS_MENU=queue|patch|days|rank opens that data dropdown.
-        // Warm every mainstream comp's detail (augment filter, search; the disk cache makes the modal instant).
+        // Warm every comp's detail (augment filter, search; the disk cache makes the modal instant).
         self.prefetch_details(cx);
         if first_snapshot {
             self.data_menu = std::env::var("TFT_COMPS_MENU").ok().and_then(|v| comps::data_filter_row::DataMenu::from_key(&v));

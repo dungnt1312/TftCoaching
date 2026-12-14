@@ -3,8 +3,9 @@
 //! starts with a typed word are listed with the number of comps each one matches. Pure: the UI
 //! builds an `EntityIndex` once per snapshot / loaded details and asks `suggest_*` per keystroke.
 
+use crate::comp_filter_facts::CompFacts;
 use crate::comp_quick_filter::CompQuickFilter;
-use crate::meta_snapshot::{ItemKind, MetaComp, MetaSnapshot};
+use crate::meta_snapshot::{MetaComp, MetaSnapshot};
 use crate::text_search::normalize;
 use std::collections::HashMap;
 
@@ -12,7 +13,7 @@ use std::collections::HashMap;
 pub enum EntityKind {
     Unit,
     Trait,
-    /// Completed item / emblem (matches a carry's build).
+    /// Any item that is not a component (matches `CompFacts::items`).
     Item,
     /// Item component (matches the comp's component priority).
     Component,
@@ -61,19 +62,25 @@ impl EntityKind {
         }
     }
 
-    /// Adds `id` to the matching list of `filter` (no-op when it is already there).
-    pub fn add_to(self, filter: &mut CompQuickFilter, id: &str) {
-        if self.is_in(filter, id) {
-            return;
-        }
-        let list = match self {
+    fn list_mut(self, filter: &mut CompQuickFilter) -> &mut Vec<String> {
+        match self {
             EntityKind::Unit => &mut filter.units,
             EntityKind::Trait => &mut filter.traits,
             EntityKind::Item => &mut filter.items,
             EntityKind::Component => &mut filter.components,
             EntityKind::Augment => &mut filter.augments,
-        };
-        list.push(id.to_string());
+        }
+    }
+
+    /// Adds `id` to the matching list of `filter` (no-op when it is already there).
+    pub fn add_to(self, filter: &mut CompQuickFilter, id: &str) {
+        if !self.is_in(filter, id) {
+            self.list_mut(filter).push(id.to_string());
+        }
+    }
+
+    pub fn remove_from(self, filter: &mut CompQuickFilter, id: &str) {
+        self.list_mut(filter).retain(|x| x != id);
     }
 
     pub fn is_in(self, filter: &CompQuickFilter, id: &str) -> bool {
@@ -92,15 +99,15 @@ pub struct EntityEntry {
     pub kind: EntityKind,
     pub id: String,
     pub name: String,
-    key: String,
-    comps: Vec<usize>,
+    pub(crate) key: String,
+    pub(crate) comps: Vec<usize>,
 }
 
 pub type EntityIndex = Vec<EntityEntry>;
 
-/// Entities the meta comps use. `augments_of` gives a comp's recommended augment ids (`None` =
-/// detail not loaded yet; the comp then adds no augment).
-pub fn build_entity_index(snapshot: &MetaSnapshot, augments_of: impl Fn(&MetaComp) -> Option<Vec<String>>) -> EntityIndex {
+/// Entities the meta comps use. `facts_of` gives a comp's items and augments (`None` = the comp
+/// adds neither).
+pub fn build_entity_index<'a>(snapshot: &MetaSnapshot, facts_of: impl Fn(&MetaComp) -> Option<&'a CompFacts>) -> EntityIndex {
     let mut slots: HashMap<(EntityKind, String), usize> = HashMap::new();
     let mut index: EntityIndex = Vec::new();
     for (ci, comp) in snapshot.comps.iter().enumerate() {
@@ -127,16 +134,12 @@ pub fn build_entity_index(snapshot: &MetaSnapshot, augments_of: impl Fn(&MetaCom
                 add(EntityKind::Trait, t);
             }
         }
-        for item in comp.carries.iter().flat_map(|c| c.items.iter()) {
-            if snapshot.items.get(item).map(|i| i.kind) != Some(ItemKind::Component) {
-                add(EntityKind::Item, item);
-            }
-        }
         for (id, _) in snapshot.component_priority(comp) {
             add(EntityKind::Component, &id);
         }
-        for a in augments_of(comp).unwrap_or_default() {
-            add(EntityKind::Augment, &a);
+        if let Some(facts) = facts_of(comp) {
+            facts.items.iter().for_each(|i| add(EntityKind::Item, i));
+            facts.augments.iter().for_each(|a| add(EntityKind::Augment, a));
         }
     }
     index
@@ -212,7 +215,7 @@ pub fn suggest_comps(snapshot: &MetaSnapshot, query: &str, limit: usize) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::meta_snapshot::{AugmentInfo, CarryBuild, ItemInfo, TraitInfo, UnitInfo};
+    use crate::meta_snapshot::{AugmentInfo, CarryBuild, ItemInfo, ItemKind, TraitInfo, UnitInfo};
 
     fn snapshot() -> MetaSnapshot {
         let mut s = MetaSnapshot::default();
@@ -237,7 +240,8 @@ mod tests {
     }
 
     fn index(s: &MetaSnapshot) -> EntityIndex {
-        build_entity_index(s, |c| (c.id == "1").then(|| vec!["A_Ahri".to_string()]))
+        let facts = CompFacts { items: ["I_IE".to_string()].into(), augments: ["A_Ahri".to_string()].into() };
+        build_entity_index(s, |c| (c.id == "1").then_some(&facts))
     }
 
     #[test]
@@ -302,6 +306,9 @@ mod tests {
         EntityKind::Unit.add_to(&mut f, "U");
         EntityKind::Unit.add_to(&mut f, "U");
         EntityKind::Augment.add_to(&mut f, "A");
+        EntityKind::Trait.add_to(&mut f, "T");
+        EntityKind::Trait.remove_from(&mut f, "T");
+        assert!(f.traits.is_empty());
         assert!(EntityKind::Unit.is_in(&f, "U") && f.units.len() == 1);
         assert!(EntityKind::pop_last(&mut f));
         assert!(f.augments.is_empty() && !f.units.is_empty());

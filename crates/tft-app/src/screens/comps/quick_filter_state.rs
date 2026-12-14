@@ -1,24 +1,15 @@
-//! State changes of the "Đội hình" quick filter (play style, difficulty, unlock, held components,
-//! unit / trait / item seeds sent from other pages). Every edit rebuilds the cached list
+//! State of the "Đội hình" quick filter: what each comp can match (`CompFacts`), and the edits from
+//! the panel, the chips and other pages. Every edit rebuilds the cached list
 //! (`rebuild_view`) and keeps a visible comp selected.
 
 use crate::screens::comps_screen::CompsScreen;
 use gpui_kit::*;
-use tft_core::comp_quick_filter::{CompQuickFilter, PlayStyle, UnlockFilter};
-use tft_core::meta_snapshot::Difficulty;
+use tft_core::comp_filter_facts::{augment_mentions, comp_facts};
+use tft_core::comp_quick_filter::{CompQuickFilter, UnlockFilter};
+use tft_core::meta_snapshot::{CompTier, Difficulty, MetaComp, MetaSnapshot};
 
-/// Adds `id` to the list, or removes it when already there.
-pub fn toggle(list: &mut Vec<String>, id: &str) {
-    match list.iter().position(|x| x == id) {
-        Some(pos) => {
-            list.remove(pos);
-        }
-        None => list.push(id.to_string()),
-    }
-}
-
-/// Dev aid (screenshots): `TFT_COMPS_FILTER=unit:DA_Jinx19,trait:X,item:Y,comp:Z,style:reroll|fast,
-/// diff:easy|medium|hard,unlock:none|has` pre-applies a filter on the first snapshot.
+/// Dev aid (screenshots): `TFT_COMPS_FILTER=unit:DA_Jinx19,trait:X,item:Y,comp:Z,aug:W,tier:S,
+/// plan:Fast 8,diff:easy|medium|hard,unlock:none|has` pre-applies a filter on the first snapshot.
 pub fn dev_filter_from_env() -> CompQuickFilter {
     let mut f = CompQuickFilter::default();
     let Ok(spec) = std::env::var("TFT_COMPS_FILTER") else { return f };
@@ -29,11 +20,11 @@ pub fn dev_filter_from_env() -> CompQuickFilter {
             ("item", id) => f.items.push(id.into()),
             ("comp", id) => f.components.push(id.into()),
             ("aug", id) => f.augments.push(id.into()),
-            ("style", "reroll") => f.style = Some(PlayStyle::Reroll),
-            ("style", "fast") => f.style = Some(PlayStyle::Fast),
-            ("diff", "easy") => f.difficulty = Some(Difficulty::Easy),
-            ("diff", "medium") => f.difficulty = Some(Difficulty::Medium),
-            ("diff", "hard") => f.difficulty = Some(Difficulty::Hard),
+            ("tier", letter) => f.tiers.extend([CompTier::S, CompTier::A, CompTier::B, CompTier::C].into_iter().filter(|t| t.letter() == letter)),
+            ("plan", text) => f.levelling.push(text.into()),
+            ("diff", "easy") => f.difficulty.push(Difficulty::Easy),
+            ("diff", "medium") => f.difficulty.push(Difficulty::Medium),
+            ("diff", "hard") => f.difficulty.push(Difficulty::Hard),
             ("unlock", "none") => f.unlock = UnlockFilter::NoLocked,
             ("unlock", "has") => f.unlock = UnlockFilter::HasLocked,
             _ => {}
@@ -44,8 +35,9 @@ pub fn dev_filter_from_env() -> CompQuickFilter {
 
 /// Number of active quick-filter criteria (seeds count one each).
 pub fn active_count(q: &CompQuickFilter) -> usize {
-    usize::from(q.style.is_some())
-        + usize::from(q.difficulty.is_some())
+    q.tiers.len()
+        + q.levelling.len()
+        + q.difficulty.len()
         + usize::from(q.unlock != UnlockFilter::Any)
         + q.components.len()
         + q.units.len()
@@ -55,10 +47,42 @@ pub fn active_count(q: &CompQuickFilter) -> usize {
 }
 
 impl CompsScreen {
-    /// The whole quick filter for one comp, the augment criterion included (from its loaded detail).
-    pub(crate) fn passes_quick(&self, snapshot: &tft_core::meta_snapshot::MetaSnapshot, comp: &tft_core::meta_snapshot::MetaComp) -> bool {
-        let recommended: Option<Vec<String>> = self.details.get(&comp.id).map(|d| d.augments.iter().map(|a| a.id.clone()).collect());
-        self.quick.matches(snapshot, comp) && self.quick.matches_augments(recommended.as_deref())
+    /// Recomputes what every comp can match (new snapshot).
+    pub(crate) fn rebuild_facts(&mut self, snapshot: &MetaSnapshot) {
+        self.facts_revision += 1;
+        self.augment_mentions = augment_mentions(snapshot);
+        self.facts = snapshot.comps.iter().map(|c| (c.id.clone(), comp_facts(snapshot, &self.augment_mentions, c, self.details.get(&c.id).map(|d| &**d)))).collect();
+    }
+
+    /// A comp's detail arrived: its items and augments are now complete.
+    pub(crate) fn refresh_facts_of(&mut self, id: &str) {
+        let Some(snapshot) = self.snapshot.clone() else { return };
+        self.facts_revision += 1;
+        if let Some(comp) = snapshot.comps.iter().find(|c| c.id == id) {
+            self.facts.insert(id.to_string(), comp_facts(&snapshot, &self.augment_mentions, comp, self.details.get(id).map(|d| &**d)));
+        }
+        if !self.quick.augments.is_empty() || !self.quick.items.is_empty() {
+            self.rebuild_view();
+        }
+    }
+
+    /// The whole quick filter for one comp.
+    pub(crate) fn passes_quick(&self, snapshot: &MetaSnapshot, comp: &MetaComp) -> bool {
+        match self.facts.get(&comp.id) {
+            Some(facts) => self.quick.matches_facts(snapshot, comp, facts),
+            None => self.quick.matches(snapshot, comp),
+        }
+    }
+
+    /// Per `snapshot.comps` entry: passes the current filter and the page's search text (what a
+    /// further pick is counted against; picks also list situational comps, see `rebuild_view`).
+    pub(crate) fn allowed_comps(&self, snapshot: &MetaSnapshot) -> Vec<bool> {
+        snapshot.comps.iter().zip(&self.search_index).map(|(c, key)| (self.query.is_empty() || key.matches_word_starts(&self.query)) && self.passes_quick(snapshot, c)).collect()
+    }
+
+    /// Comps whose detail is still being prefetched.
+    pub(crate) fn details_pending(&self, snapshot: &MetaSnapshot) -> usize {
+        if self.prefetching { snapshot.comps.iter().filter(|c| !self.details.contains_key(&c.id)).count() } else { 0 }
     }
 
     /// Applies `edit` to the quick filter, rebuilds the list and keeps the selection visible.
@@ -100,25 +124,18 @@ impl CompsScreen {
 
 #[cfg(test)]
 mod tests {
-    use super::{active_count, toggle};
-    use tft_core::comp_quick_filter::{CompQuickFilter, PlayStyle};
-
-    #[test]
-    fn toggle_adds_then_removes() {
-        let mut list = vec!["a".to_string()];
-        toggle(&mut list, "b");
-        assert_eq!(list, ["a", "b"]);
-        toggle(&mut list, "a");
-        assert_eq!(list, ["b"]);
-    }
+    use super::active_count;
+    use tft_core::comp_quick_filter::CompQuickFilter;
+    use tft_core::meta_snapshot::CompTier;
 
     #[test]
     fn active_count_sums_criteria() {
         let mut f = CompQuickFilter::default();
         assert_eq!(active_count(&f), 0);
-        f.style = Some(PlayStyle::Reroll);
+        f.tiers = vec![CompTier::S, CompTier::A];
+        f.levelling.push("Fast 8".into());
         f.units.push("u".into());
         f.components.push("c".into());
-        assert_eq!(active_count(&f), 3);
+        assert_eq!(active_count(&f), 5);
     }
 }

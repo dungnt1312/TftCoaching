@@ -22,6 +22,7 @@ pub mod list_navigation;
 pub mod my_comps_tab;
 pub mod page_header;
 pub mod page_render;
+pub mod quick_filter_active_chips;
 pub mod quick_filter_panel;
 pub mod quick_filter_picker;
 pub mod quick_filter_state;

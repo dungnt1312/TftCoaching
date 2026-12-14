@@ -16,6 +16,8 @@ pub mod comp_augments;
 pub mod comp_details;
 pub mod comp_playbook;
 pub mod comp_pro_guides;
+pub mod comp_filter_facets;
+pub mod comp_filter_facts;
 pub mod comp_quick_filter;
 pub mod comp_search_suggest;
 pub mod comp_suggester;

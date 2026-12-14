@@ -21,6 +21,10 @@ impl Render for CompsScreen {
             if let Ok(q) = std::env::var("TFT_COMPS_QUERY") {
                 self.search.update(cx, |input, cx| input.set_value(q, window, cx));
             }
+            // TFT_COMPS_FILTER_QUERY=<text>: the same for the search box inside the "Bộ lọc" panel.
+            if let Ok(q) = std::env::var("TFT_COMPS_FILTER_QUERY") {
+                self.filter_search.update(cx, |input, cx| input.set_value(q, window, cx));
+            }
         }
         let Some(snapshot) = self.snapshot.clone() else {
             return div().p(px(24.)).text_color(tk.text_secondary).child("Đang tải dữ liệu đội hình...").into_any_element();
@@ -50,11 +54,16 @@ impl Render for CompsScreen {
             self.select_top_match(cx);
         }
         self.refresh_search_dropdown(&snapshot);
+        // Same for the panel's own search box.
+        self.filter_query = tft_core::text_search::normalize(&self.filter_search.read(cx).value());
 
         let area_width = self.area_width.get();
         let measured = self.area_width.clone();
         let items: Vec<Div> = self.view.iter().map(|&i| self.render_comp_item(&snapshot, i, area_width, cx)).collect();
         let empty = items.is_empty();
+        // Everything around the choices plus one comp row takes about 620px; they get the rest, so
+        // the open panel never pushes the list out of a low window.
+        let tiles_max_h = (f32::from(window.viewport_size().height) - 620.).clamp(110., 320.);
         let raw_query = self.search.read(cx).value();
         v_flex()
             .size_full()
@@ -64,7 +73,7 @@ impl Render for CompsScreen {
             .child(self.render_page_header(&snapshot, cx))
             .child(self.render_tab_strip(cx))
             .child(self.render_filter_toolbar(cx))
-            .when(self.filters_open, |d| d.child(self.render_filter_panel(&snapshot, cx)))
+            .when(self.filters_open, |d| d.child(self.render_filter_panel(&snapshot, tiles_max_h, cx)))
             .children(self.render_active_filters(&snapshot, cx))
             .child(
                 // List area.

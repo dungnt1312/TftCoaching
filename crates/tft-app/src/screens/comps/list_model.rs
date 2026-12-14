@@ -63,11 +63,14 @@ impl CompsScreen {
         let mut view: Vec<usize> = (0..snapshot.comps.len())
             .filter(|&i| {
                 let comp = &snapshot.comps[i];
-                (self.show_situational || searching || !comp.situational)
-                    && (self.query.is_empty() || self.search_index[i].matches_word_starts(&self.query))
+                (self.query.is_empty() || self.search_index[i].matches_word_starts(&self.query))
                     && (self.quick.is_empty() || self.passes_quick(snapshot, comp))
             })
             .collect();
+        // Hide situational comps, unless only they pass a tier / levelling / difficulty filter.
+        if !(self.show_situational || searching) && (self.quick.is_empty() || view.iter().any(|&i| !snapshot.comps[i].situational)) {
+            view.retain(|&i| !snapshot.comps[i].situational);
+        }
         let sort = self.sort;
         // Stable sort keeps the snapshot's average-place order between equal keys.
         view.sort_by(|&a, &b| sort.compare(&snapshot.comps[a], &snapshot.comps[b]));

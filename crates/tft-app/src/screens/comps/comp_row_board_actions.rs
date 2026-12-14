@@ -68,6 +68,7 @@ impl CompsScreen {
                 match result {
                     Ok(details) => {
                         screen.details.entry(comp_id.clone()).or_insert_with(|| Rc::new(details));
+                        screen.refresh_facts_of(&comp_id);
                     }
                     // No position data: the board falls back to plain order.
                     Err(err) => eprintln!("{err:#}"),

@@ -3,8 +3,9 @@
 
 use tft_core::comp_details::{BoardOption, CompDetails, Counter, EarlyBoard, FinalLevel, LevelTiming, UnitBuild};
 use tft_core::comp_playbook::{build_playbook, personal_record};
-use tft_core::comp_quick_filter::{CompQuickFilter, PlayStyle, UnlockFilter, play_style};
-use tft_core::meta_snapshot::{CarryBuild, CompStats, ItemInfo, ItemKind, MetaComp, MetaSnapshot, UnitInfo, UnitUnlock};
+use tft_core::comp_filter_facts::CompFacts;
+use tft_core::comp_quick_filter::{CompQuickFilter, UnlockFilter, levelling_plans};
+use tft_core::meta_snapshot::{CarryBuild, CompStats, CompTier, Difficulty, ItemInfo, ItemKind, MetaComp, MetaSnapshot, UnitInfo, UnitUnlock};
 use tft_core::player_profile::{MatchUnit, PlayerMatch};
 
 fn snapshot() -> MetaSnapshot {
@@ -37,14 +38,6 @@ fn snapshot() -> MetaSnapshot {
 fn quick_filter_matches() {
     let s = snapshot();
     let (a, b) = (&s.comps[0], &s.comps[1]);
-    assert_eq!(play_style(a), Some(PlayStyle::Fast));
-    assert_eq!(play_style(b), Some(PlayStyle::Reroll));
-    // Real MetaTFT levelling texts.
-    let with = |text: &str| MetaComp { levelling: Some(text.into()), ..Default::default() };
-    assert_eq!(play_style(&with("lvl 5")), Some(PlayStyle::Reroll));
-    assert_eq!(play_style(&with("Fast 9")), Some(PlayStyle::Fast));
-    assert_eq!(play_style(&with("Standard")), Some(PlayStyle::Fast));
-    assert_eq!(play_style(&MetaComp::default()), None);
     assert!(CompQuickFilter::default().is_empty());
     let f = CompQuickFilter { units: vec!["a2".into()], ..Default::default() };
     assert!(f.matches(&s, a) && !f.matches(&s, b));
@@ -54,12 +47,42 @@ fn quick_filter_matches() {
     assert!(f.matches(&s, a) && !f.matches(&s, b));
     let f = CompQuickFilter { components: vec!["sword".into(), "bow".into()], ..Default::default() };
     assert!(f.matches(&s, a) && !f.matches(&s, b));
-    let f = CompQuickFilter { style: Some(PlayStyle::Reroll), ..Default::default() };
+    let f = CompQuickFilter { levelling: vec!["lvl 6".into()], ..Default::default() };
     assert!(!f.matches(&s, a) && f.matches(&s, b));
     let f = CompQuickFilter { unlock: UnlockFilter::NoLocked, ..Default::default() };
     assert!(!f.matches(&s, a) && f.matches(&s, b));
     let f = CompQuickFilter { unlock: UnlockFilter::HasLocked, ..Default::default() };
     assert!(f.matches(&s, a) && !f.matches(&s, b));
+}
+
+#[test]
+fn single_valued_criteria_accept_any_pick_and_entities_need_all() {
+    let mut s = snapshot();
+    s.comps[0].tier = CompTier::S;
+    s.comps[0].difficulty_level = Some(Difficulty::Easy);
+    let (a, b) = (&s.comps[0], &s.comps[1]);
+    let f = CompQuickFilter { tiers: vec![CompTier::S, CompTier::A], ..Default::default() };
+    assert!(f.matches(&s, a) && !f.matches(&s, b));
+    let f = CompQuickFilter { levelling: vec!["lvl 6".into(), "Fast 8".into()], ..Default::default() };
+    assert!(f.matches(&s, a) && f.matches(&s, b));
+    // A comp of unknown difficulty never passes a difficulty filter.
+    let f = CompQuickFilter { difficulty: vec![Difficulty::Easy, Difficulty::Hard], ..Default::default() };
+    assert!(f.matches(&s, a) && !f.matches(&s, b));
+
+    let facts = CompFacts { items: ["rfc".to_string()].into(), augments: ["x".to_string(), "y".to_string()].into() };
+    let f = CompQuickFilter { augments: vec!["x".into(), "y".into()], items: vec!["rfc".into()], ..Default::default() };
+    assert!(f.matches_facts(&s, a, &facts) && !f.matches(&s, a));
+    let f = CompQuickFilter { augments: vec!["x".into(), "z".into()], ..Default::default() };
+    assert!(!f.matches_facts(&s, a, &facts));
+}
+
+#[test]
+fn levelling_plans_come_from_the_data_reroll_first() {
+    let mut s = MetaSnapshot::default();
+    for l in [Some("Standard"), Some("Fast 9"), Some("lvl 7"), None, Some("Fast 8"), Some("lvl 5"), Some("lvl 7")] {
+        s.comps.push(MetaComp { levelling: l.map(Into::into), ..Default::default() });
+    }
+    assert_eq!(levelling_plans(&s), ["lvl 5", "lvl 7", "Fast 8", "Fast 9", "Standard"]);
 }
 
 #[test]

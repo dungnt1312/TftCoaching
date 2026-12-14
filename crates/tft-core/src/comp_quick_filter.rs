@@ -1,35 +1,24 @@
 //! Quick filters of the "Đội hình" hub: comps that use given champions / traits / items / held
-//! components, by play style (reroll vs fast level), difficulty and whether they need unlockable
+//! components / augments, by tier, levelling plan, difficulty and whether they need unlockable
 //! champions. Other pages send a seed filter here ("Đội hình dùng tướng này"). Pure.
+//!
+//! Entities narrow down (a comp needs every pick); tier, levelling and difficulty are properties a
+//! comp has only one of, so several picks there mean "one of these".
 
-use crate::meta_snapshot::{Difficulty, MetaComp, MetaSnapshot};
+use crate::comp_filter_facts::CompFacts;
+use crate::meta_snapshot::{CompTier, Difficulty, MetaComp, MetaSnapshot};
 
-/// How a comp is levelled, from MetaTFT's levelling text: "lvl 5/6/7" (slow-roll at that level =
-/// reroll), "Fast 8" / "Fast 9" and "Standard" (normal levelling) = levelling up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlayStyle {
-    Reroll,
-    Fast,
-}
-
-impl PlayStyle {
-    pub fn label(self) -> &'static str {
-        match self {
-            PlayStyle::Reroll => "Reroll",
-            PlayStyle::Fast => "Lên cấp",
-        }
-    }
-}
-
-pub fn play_style(comp: &MetaComp) -> Option<PlayStyle> {
-    let text = comp.levelling.as_deref()?.to_lowercase();
-    if text.contains("reroll") || text.starts_with("lvl") {
-        Some(PlayStyle::Reroll)
-    } else if text.contains("fast") || text.contains("standard") {
-        Some(PlayStyle::Fast)
-    } else {
-        None
-    }
+/// The levelling texts the comps of this snapshot use ("lvl 6", "Fast 8", "Standard"), slow-roll
+/// plans first. Read from the data, so a new set's plans show up on their own.
+pub fn levelling_plans(snapshot: &MetaSnapshot) -> Vec<String> {
+    let mut plans: Vec<String> = snapshot.comps.iter().filter_map(|c| c.levelling.clone()).filter(|l| !l.trim().is_empty()).collect();
+    plans.sort_by_cached_key(|l| {
+        let text = l.to_lowercase();
+        let group = if text.starts_with("lvl") || text.contains("reroll") { 0 } else if text.contains("fast") { 1 } else { 2 };
+        (group, text)
+    });
+    plans.dedup();
+    plans
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -48,15 +37,18 @@ pub struct CompQuickFilter {
     pub units: Vec<String>,
     /// Every trait must be active on the comp.
     pub traits: Vec<String>,
-    /// Every completed item must be in a carry's build.
+    /// Every item must be one the comp uses (`CompFacts::items`).
     pub items: Vec<String>,
     /// Held components: every one must be used by the comp's carry items.
     pub components: Vec<String>,
-    /// Every augment must be among the comp's recommended augments. Those come from the comp's
-    /// detail (loaded lazily), so this criterion is checked by `matches_augments`, not `matches`.
+    /// Every augment must fit the comp (`CompFacts::augments`).
     pub augments: Vec<String>,
-    pub style: Option<PlayStyle>,
-    pub difficulty: Option<Difficulty>,
+    /// One of these tiers (empty = any).
+    pub tiers: Vec<CompTier>,
+    /// One of these levelling texts, as in `MetaComp::levelling` (empty = any).
+    pub levelling: Vec<String>,
+    /// One of these difficulties (empty = any).
+    pub difficulty: Vec<Difficulty>,
     pub unlock: UnlockFilter,
 }
 
@@ -65,23 +57,20 @@ impl CompQuickFilter {
         *self == CompQuickFilter::default()
     }
 
-    /// The augment criterion against a comp's recommended augment ids; `None` = detail not loaded
-    /// yet, which only passes while no augment is selected.
-    pub fn matches_augments(&self, recommended: Option<&[String]>) -> bool {
-        if self.augments.is_empty() {
-            return true;
-        }
-        recommended.is_some_and(|ids| self.augments.iter().all(|a| ids.contains(a)))
+    /// The filter on snapshot data alone: items are the carries' main builds only.
+    pub fn matches(&self, snapshot: &MetaSnapshot, comp: &MetaComp) -> bool {
+        let facts = CompFacts { items: comp.carries.iter().flat_map(|c| c.items.iter().cloned()).collect(), ..Default::default() };
+        self.matches_facts(snapshot, comp, &facts)
     }
 
-    pub fn matches(&self, snapshot: &MetaSnapshot, comp: &MetaComp) -> bool {
+    pub fn matches_facts(&self, snapshot: &MetaSnapshot, comp: &MetaComp, facts: &CompFacts) -> bool {
         if !self.units.iter().all(|u| comp.units.contains(u)) {
             return false;
         }
         if !self.traits.iter().all(|t| comp.traits.iter().any(|(id, tier)| id == t && *tier > 0)) {
             return false;
         }
-        if !self.items.iter().all(|i| comp.carries.iter().any(|c| c.items.contains(i))) {
+        if !self.items.iter().all(|i| facts.items.contains(i)) || !self.augments.iter().all(|a| facts.augments.contains(a)) {
             return false;
         }
         if !self.components.is_empty() {
@@ -90,10 +79,13 @@ impl CompQuickFilter {
                 return false;
             }
         }
-        if self.style.is_some() && play_style(comp) != self.style {
+        if !self.tiers.is_empty() && !self.tiers.contains(&comp.tier) {
             return false;
         }
-        if self.difficulty.is_some() && comp.difficulty_level != self.difficulty {
+        if !self.levelling.is_empty() && !comp.levelling.as_ref().is_some_and(|l| self.levelling.contains(l)) {
+            return false;
+        }
+        if !self.difficulty.is_empty() && !comp.difficulty_level.is_some_and(|d| self.difficulty.contains(&d)) {
             return false;
         }
         let has_locked = comp.units.iter().any(|u| snapshot.units.get(u).is_some_and(|i| i.unlock.is_some()));
@@ -102,21 +94,5 @@ impl CompQuickFilter {
             UnlockFilter::NoLocked => !has_locked,
             UnlockFilter::HasLocked => has_locked,
         }
-    }
-}
-
-#[cfg(test)]
-mod augment_tests {
-    use super::CompQuickFilter;
-
-    #[test]
-    fn augments_need_every_pick_and_a_loaded_detail() {
-        let none = CompQuickFilter::default();
-        assert!(none.matches_augments(None));
-        let f = CompQuickFilter { augments: vec!["A".into(), "B".into()], ..Default::default() };
-        assert!(!f.matches_augments(None));
-        assert!(!f.matches_augments(Some(&["A".to_string()])));
-        assert!(f.matches_augments(Some(&["B".to_string(), "C".to_string(), "A".to_string()])));
-        assert!(!f.is_empty());
     }
 }
