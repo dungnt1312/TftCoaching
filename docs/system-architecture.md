@@ -152,12 +152,16 @@ are cached in each screen and rebuilt only when inputs change.
 Layout standard (`ui/ui_layout.rs`), used by every page:
 - **Page header:** one title row per page (`page_header`: title 20/bold, muted one-line subtitle, trailing controls). The root draws it from `Page::label()` + `Page::root_subtitle()` and puts the data filter chip at its right. Pages returning `None` there (comps, explorer, leaderboard, Smeech) draw their own header; explorer and leaderboard use the same `page_header` helper.
 - **Cards:** bordered `surface` with radius LG and 14px padding (`ui_card`). No `surface_raised` fills on pages; that token is for floating layers only.
-- **Buttons:** compact (Sm 24px / Md 28px, 12/13 medium labels). Primary = accent fill, for the one main action of a view; Secondary = outlined; Ghost = no fill or line.
+- **Buttons:** compact (Sm 24px / Md 28px, 12/13 medium labels). Primary = neutral fill + line, for the one main action of a view (no accent-filled buttons; the accent only marks what is selected); Secondary = outlined; Ghost = no fill or line.
 - **Toggles:** single-choice groups and on/off filters use `ButtonVariant::Selected` for the active option (accent text and line, like the comps filter chips) and `Secondary` for the rest, via `toggle_button`; on/off filters add a check icon.
 - **Scrollbar gutter:** every scrolling area keeps `SCROLL_GUTTER` (12px) free on the right (`.pr` on the scroller, `.mr` on a table header outside it) so the thumb never covers the last column.
 - **Section headings:** card and block titles use `section_title` (14/semibold, optional muted caption note); the player page's `panel` / `section_heading` follow the same size. Small labels inside a card use `comp_view_parts::section_label` (12/semibold/muted).
 - **Tables:** header cells are caption/semibold/muted over a 1px bottom line, with a "Bậc" column for the tier badge (24x22). Single-line rows are `TABLE_ROW_H` (40px) tall (items, traits, leaderboard); two-line rows (units) are taller.
-- **Glyphs:** standalone arrows, close marks and expand carets are icons (`button_icon`), never text characters. Dropdown chips append a chevron icon, removable chips a close icon, selected menu rows a check icon. Still text: the "✓" / "⚒" ownership marks in `item_chip` and the note bullets in the match analysis.
+- **Glyphs:** standalone arrows, close marks and expand carets are icons (`button_icon`), never text characters. Dropdown chips append a chevron icon, removable chips a close icon, selected menu rows a check icon. Sort direction (`sort_arrow`) and trends use chevrons too. Star levels (★) stay text.
+- **Marks:** tier letters, placements and rank initials are `ui_mark` / `ui_grade_mark` (`ui/ui_badges.rs`): coloured text on `fill-secondary`, never a solid coloured block. Pills follow the same rule.
+- **Rows with a coloured left bar** (comps list, match history, Explorer games): square corners, no left border, the bar is the edge. Never round them.
+- **Icon meaning:** chat = AI assistant ("Hỏi AI", chat panel, AI settings), bookmark = saved filters / teams, import = paste a code. A page uses the same picture in the sidebar and in quick search.
+- **Modals** (`ui/ui_modal.rs`): one frame for all of them (`modal_layer` scrim, `modal_panel`, `modal_header`, `modal_close_button`). Large (max 1160px, 92% tall): comp / entity detail, open match, team builder. Medium (max 780px): augment, settings. `AppRoot` mounts them, and quick search, inside its main content area (the page column), so neither they nor their scrim cover the sidebar or the AI chat beside it. The sidebar stays usable: choosing a page, even the current one, closes every modal. Pages with their own modal (match, augment) hand it over through `AppScreens::render_page_modal`; it keeps the keyboard except while the chat (`AppRoot::chat_focus`) or a layer above is in use. Esc / Alt+← close the topmost one.
 Button standard (`ui/ui_button.rs`):
 - **Action buttons:** start with a small `button_icon` (13px in Sm, 15px in Md) followed by the label. Arrows are drawn as icons, never as text such as "→" or "✓".
   - refresh = retry / reload
@@ -166,7 +170,7 @@ Button standard (`ui/ui_button.rs`):
   - external-link / arrow-right = open elsewhere
   - pushpin = pin
 - **Header and toolbar actions:** icon-only ghost buttons with a tooltip.
-- **Segmented toggles** (tabs, regions, windows): text only. Primary = selected, Secondary = not.
+- **Segmented toggles** (tabs, regions, windows): text only. Selected = active, Secondary = not.
 
 Lõi page under 820px wide (`page_width`, measured by a canvas): tier labels shrink to 44px, the toolbar wraps, and the selected augment's detail moves above the rows (full width, max 280px tall) instead of a 300px side panel. Comps list rows wrap when the page is narrow, for example with the AI panel open. The board keeps a minimum width (`BOARD_MIN_W` = 280px), and the stats and actions move to a second line instead of the units stacking into one column.
 
@@ -197,14 +201,18 @@ exclusive fullscreen.
   Its global hotkey (default Alt+W) opens a `PopUp` window at the remembered position; `WS_EX_NOACTIVATE` +
   `WM_MOUSEACTIVATE → MA_NOACTIVATE` keep clicks from stealing focus from the game. Collapsed
   (default) it is one strip (`pinned_comp_strip`): ⋮ drag grip, the final board cheapest first
-  (36 px portraits, ★★★ targets, carry items, names, hover cards), open / unpin / hide icons and
+  (36 px portraits, ★★★ targets, carry items, names, hover cards; `comp_unit_cell`, shared with the comps rows and the detail boards), open / hide icons and
   ˅. Expanded it adds `CompDetailView::new_compact` (`screens/comps/compact_detail_tabs.rs`): tabs
   Lên cấp (early + per-level boards, reusing `render_board_column`), Trang bị (`render_units_tab`),
   Tộc/Hệ (`traits_section`), Số liệu (KPI tiles + `stats_sections`); details fetched by
-  `pinned_comp_detail_loader`. 600 px wide, height fitted to the content
+  `pinned_comp_detail_loader`. As wide as the strip of the pinned board (min 456 px, same collapsed or
+  expanded), height fitted to the content
   (`pinned_window_fit_height`: measured in `on_children_prepainted`, resized with
   `SWP_NOACTIVATE`, capped at 560 px then scrolls). Dev: `TFT_CAPTURE=1
   TFT_OPEN_PINNED=1|expanded` (+ `TFT_COMPACT_TAB=0..3`) opens it off-screen for screenshots.
+  Hover cards are drawn outside the window (`pinned_window_hover_card`: a second click-through popup, parked off-screen between cards); no edge resizes it.
+  **Cỡ overlay** (Cài đặt > Giao diện, 85-130 %, `UiPrefs::overlay_scale`): `pinned_window_zoom` zooms the whole
+  window by multiplying the DPI of its `WM_DPICHANGED` (GPUI has no window zoom).
 - **In-game mode** (`in_game_mode.rs`, `in_game/*`): like MetaTFT. Every 2 s `game_window_probe`
   looks for the match window (class `RiotWindowClass`, exists only during a match). When one
   starts on the monitor the app is on, the main window is minimized (placement saved), a 58×44
@@ -224,7 +232,7 @@ exclusive fullscreen.
 
 ## Settings ("Cài đặt", `settings_view/`, `app_root_settings.rs`)
 
-- **Entry points:** the gear in the top bar, the AI panel's gear and its "Mở cài đặt" notice (`OpenAiSettings` event). A modal over a scrim below the title bar: a nav column on the left, the active section on the right. Esc closes it first (before the playbook modal).
+- **Entry points:** the gear in the top bar, the AI panel's gear and its "Mở cài đặt" notice (`OpenAiSettings` event). A modal (shared frame, Medium): a nav column on the left, the active section on the right. Esc closes it first (before the playbook modal).
 - **Giao diện:** theme (same as the header sun/moon button) and font size.
   - Font size: `design_tokens::text_size::SCALES` = Nhỏ 0.9 / Vừa 1.0 / Lớn 1.1 / Rất lớn 1.2.
   - `text_size::{micro,caption,body,headline,title}()` are functions scaled by `set_font_scale`. Use `text_size::scaled(px)` for hand-sized labels.
@@ -249,8 +257,10 @@ exclusive fullscreen.
   (`detail_tabs.rs`, bodies in `tab_*.rs`), shown only by the "Triển khai" modal
   (`comp_playbook_modal/mod.rs::sync_comp_view`). The old comps page side drawer was removed (it duplicated it).
 - **"Triển khai" tab** = boards by stage / final level with round win rates, hex positioning, levelling
-  steps, shopping priority (`tab_options*.rs`), then `tab_plan_extras.rs`: first item per carry,
-  champions to unlock, 3★ targets and "Lịch sử của anh" (plan from `tft_core::comp_playbook`).
+  steps, shopping priority (`tab_options*.rs`), then "Ghi chú & mẹo từ pro" (`tab_pro_notes.rs::render_pro_tips_card`:
+  unlocks + note lines of every guide; absent when no guide has any), then `tab_plan_extras.rs`: first item per
+  carry, champions to unlock, 3★ targets and "Lịch sử của anh" (plan from `tft_core::comp_playbook`).
+  Every block is a `ui_card`, `tab_options::BLOCK_GAP` apart; cards of one line end at the same height.
 - **Loading stays with the owner.** The modal loads `comp_details` lazily (in-memory cache; the comps page
   prefetch warms the disk cache) and pushes them in with `set_details` (no-op when unchanged). The view keeps
   tab / board-tab state and emits `Retry(id)` ("Thử lại") and `OpenComp(id)` (counter clicked: the modal
@@ -396,9 +406,9 @@ the modal adds "Đội hình dùng …" below.
   sorted like MetaTFT) over units; the looked-up player's tactician portrait (`summary.little_legend` UUID →
   MetaTFT CDN `tacticians/<uuid>.png` → `icons/tactician/<uuid>.png` via `profile_icon_cache`) with
   the level badge under it. Augments never parsed.
-- Match modal (`player_match_modal`, click a row; ✕ / Esc / outside click closes; as tall as its
-  content, max 90%): header = placement badge, "Hạng N · queue" + LP, one meta line, icon actions
-  (copy summary / copy id / MetaTFT) + primary "Hỏi AI phân tích trận"; the final board on a subtle
+- Match modal (`player_match_modal`, click a row; ✕ / Esc / outside click closes; shared Large
+  frame): header = placement badge, "Hạng N · queue" + LP, one meta line, icon actions
+  (copy summary / copy id / MetaTFT) + "Hỏi AI phân tích trận"; the final board on a subtle
   strip; underline tabs "Người chơi (8)" (default, like MetaTFT's "Players";
   `player_match_lobby_view`: avg opponent rank / patch / length line, then per player placement,
   level badge, name + rank emblem, elimination time · round · gold · kills, board value + lobby
@@ -483,7 +493,7 @@ Source: `comp_details.results.proComps[].content.content` (no extra request, cac
 plus the guide's own `augments[]` (core augments the comp is built around, shown as "★ Cốt lõi"). MetaTFT's
 `tft-comps-api/comp_augment_tiers` (all clusters, S/A only; `?cluster_id=` answers 500) carries the same curated lists and
 is what the web client's augment assistant uses; it is not fetched. `tft_core::comp_augments` merges the guides (best tier
-per id, featured first); `CompDetails::augments` = result (≈ 24 of 32 comps have one). UI: "Nâng Cấp" column right of the
+per id, featured first); `CompDetails::augments` = result (≈ 24 of 32 comps have one). UI: "Lõi" column right of the
 first detail tab (top 4 icons + tier, entity hover card), table in "Lõi & Ghi chú pro" tab (icon, name, description, tier),
 chips in the playbook modal's Đầu trận card. AI: `get_comp_details.recommended_augments` (`[{name, tier}]`, "core" = featured).
 
@@ -610,7 +620,7 @@ checkbox list with emblems that stays open while ticking, hidden in Double Up), 
   Alt+1..5 / `TFT_COMP_TAB=0..4`): Tùy Chọn & Bắt Đầu (`tab_options*.rs`, two columns: left = level tabs "Đầu Trận / Cấp N share"
   + scrolling board list (Cấp pill, portraits with stars / items / lock, big stat), right = "Bố Trí Đội Hình"
   hex board, "Lên Cấp" steps (level, round, avg rerolls from `CompDetails::avg_rerolls` = `rerolls / matches`,
-  hidden under 0.5) and "Ưu Tiên Vòng Đi Chợ" with ×N badges; far right a narrow "Nâng Cấp" column of the top 4
+  hidden under 0.5) and "Ưu Tiên Vòng Đi Chợ" with ×N badges; far right a narrow "Lõi" column of the top 4
   recommended augments; level tabs only for levels ≤ 10 with boards) · Tướng & Trang Bị (`tab_units.rs`) · Tộc/Hệ & Số
   Liệu · Lõi & Ghi chú pro (augment table, then guides) · Khắc Chế.
 - **Hex board** (`comp_playbook_modal/hex_board.rs`): real pointy-top hexagons
@@ -645,26 +655,31 @@ checkbox list with emblems that stays open while ticking, hidden in Double Up), 
   click close it (Esc order: suggestions, sort list, data menu). A comp row opens the modal; an entity
   row becomes a removable chip in `quick` (shown by "Đang lọc:"), empties the box and keeps focus; Backspace in
   an empty box drops the last chip. Without a pick the text is still the plain substring search.
-- Quick filter: `CompsScreen::quick` (`comp_quick_filter::CompQuickFilter`; `quick_filter_state.rs`) = Kiểu chơi /
-  Độ khó / Mở khóa chips, 9 component toggles and unit / trait / item seed chips. `apply_quick_filter` (target of
+- Quick filter: `CompsScreen::quick` (`comp_quick_filter::CompQuickFilter`; `quick_filter_state.rs`).
+  Hạng / Lên cấp / Độ khó: several picks = one of them. Tướng mở khóa: Không cần or Có. Champions, traits, items,
+  held components and augments: a comp must have every pick (AND). `apply_quick_filter` (target of
   `NavTarget::CompsFiltered`) replaces the filter and clears the search.
-- "Bộ lọc" panel (`quick_filter_panel.rs`) is a two-column form: a header, then rows
-  labelled Lối chơi (Kiểu / Độ khó / Mở khóa as segmented controls), Mảnh đồ, Tướng, Trang bị and Lõi.
-  - The last three are icon pickers (`quick_filter_picker.rs`): icon-only tiles, name and details on hover,
-    accent ring + check badge when picked. Each row shows two lines of tiles and scrolls past that.
-  - Each picker row has its own minimal search box under its label (outline only, no fill; `picker_searches[PickerKind::index]`). Picked tiles always stay visible.
-  - Click toggles a pick; any number per row; a comp must have every pick (AND).
-  - Candidates are only what the meta comps use: board units sorted by cost, carry items, and the recommended
-    augments of the comp details already loaded or prefetched (no extra MetaTFT requests).
-  - Augments live in `CompDetails`, not `MetaComp`. `CompQuickFilter::augments` is therefore checked by
-    `matches_augments`, via `CompsScreen::passes_quick`. A comp whose detail is not loaded yet does not pass
-    while an augment is picked, and the list rebuilds as details arrive.
-  - Dev aid: `TFT_COMPS_FILTER=open,...` opens the panel; `aug:<id>` pre-picks
-    an augment.
+- What a comp can match (`tft-core/comp_filter_facts.rs`, `CompsScreen::facts`; shared by filter, panel and search
+  suggestions, rebuilt per snapshot and per loaded detail):
+  - Items: the carries' main builds + the carries' best builds of the detail; artifacts, radiants, emblems and
+    special items count on any unit (`CompDetails::build_items`). Standard items on non-carries do not count:
+    nearly every comp has nearly all of them.
+  - Augments: the pro guides' augments (MetaTFT tags only comps with a guide) + augments whose text names an active
+    trait of the comp, or, when they name no trait, one of its champions. No augment statistics.
+  - Details of all comps are prefetched, situational ones last; the panel says how many are still loading.
+- "Bộ lọc" panel (`quick_filter_panel.rs`): a line of joined toggles (levelling options are read from the data:
+  Reroll 5-7, Fast 8-9, Standard), then tabs Tướng / Tộc/Hệ / Trang bị / Lõi (`quick_filter_picker.rs`).
+  - Choices = what the meta comps use, grouped by `comp_filter_facets.rs`: cost; Mảnh đồ / Thành phẩm / Ấn /
+    Tạo Tác / Ánh Sáng / Khác; Bạc / Vàng / Kim Cương. Order is fixed while filtering.
+  - Champions and items are icon tiles (details on hover); traits and augments show name + number of comps.
+  - A choice that no remaining comp has is dimmed and not clickable.
+  - The search box looks through all four tabs at once; choosing a tab clears it.
+  - The choices scroll inside the panel; its height follows the window so the list stays visible.
+- "Đang lọc:" chips: `quick_filter_active_chips.rs`.
 - Other pages link in with `comps_screen::comps_link_button` (`hub_row_parts.rs`). Rows show a lock badge when N
   units need unlocking.
-- Dev hooks: `TFT_COMPS_FILTER=unit:ID,trait:ID,item:ID,comp:ID,style:reroll|fast,diff:easy|medium|hard,unlock:none|has`,
-  `TFT_COMPS_FILTER_OPEN=1`,
+- Dev hooks: `TFT_COMPS_FILTER=unit:ID,trait:ID,item:ID,comp:ID,aug:ID,tier:S,plan:Fast 8,diff:easy|medium|hard,unlock:none|has`,
+  `TFT_COMPS_FILTER_OPEN=1`, `TFT_COMPS_FILTER_TAB=unit|trait|item|augment`, `TFT_COMPS_FILTER_QUERY=<text>`,
   `TFT_COMPS_MENU=queue|patch|days|rank` (open that data dropdown), `TFT_COMP_TAB`.
 
 ## Rules kept (Riot / Overwolf)
