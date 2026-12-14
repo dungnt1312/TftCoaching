@@ -18,6 +18,7 @@ impl AppRoot {
             SettingsEvent::SetFontScale(scale) => root.set_font_scale(*scale, window, cx),
             SettingsEvent::SetAutoUpdate(on) => root.set_auto_update(*on),
             SettingsEvent::CheckUpdateNow => root.start_update_check(true, cx),
+            SettingsEvent::SetStartMenu(on) => root.set_start_menu_shortcut(*on, cx),
             SettingsEvent::SetHotkeys(hotkeys) => {
                 root.prefs.hotkeys = hotkeys.clone();
                 root.save_prefs();

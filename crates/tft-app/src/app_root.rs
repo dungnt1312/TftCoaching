@@ -141,6 +141,7 @@ impl AppRoot {
         }
         // Always set: tooltips name the bindings. Screenshot runs must not take the user's hotkeys.
         crate::global_hotkey::set_bindings(root.prefs.hotkeys.bindings());
+        root.ensure_start_menu_shortcut(cx);
         if !crate::offscreen_capture_mode::enabled() {
             crate::global_hotkey::listen(window, cx);
         }

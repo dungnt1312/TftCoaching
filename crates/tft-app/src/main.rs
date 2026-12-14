@@ -20,6 +20,7 @@ mod app_update_ui;
 mod embedded_icon_seed;
 mod app_shortcuts;
 mod single_instance_guard;
+mod start_menu_shortcut;
 mod chat_sidebar;
 mod command_palette;
 mod comp_playbook_modal;

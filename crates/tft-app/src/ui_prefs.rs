@@ -33,6 +33,8 @@ pub struct UiPrefs {
     pub in_game_app_rect: Option<[i32; 4]>,
     /// Cài đặt > Phím tắt: the two global hotkeys (defaults Alt+Q / Alt+W).
     pub hotkeys: crate::hotkey_binding::HotkeyPrefs,
+    /// Cài đặt > Dữ liệu: the Start menu shortcut.
+    pub start_menu: crate::start_menu_shortcut::StartMenuPrefs,
 }
 
 fn prefs_file() -> std::path::PathBuf {

@@ -6,11 +6,12 @@
 //! - Trợ lý AI: OpenAI-compatible Base URL, model, API key (moved here from the chat panel).
 //! - Phím tắt: the two rebindable global hotkeys (`hotkey_section`), then every other shortcut
 //!   for reference.
-//! - Dữ liệu: where the app keeps its files, with a button to open the folder.
+//! - Dữ liệu: where the app keeps its files, the Start menu shortcut (`start_menu_row`), updates.
 //! The owner (`AppRoot`) draws the scrim and applies what the events ask for.
 
 mod hotkey_section;
 mod sections;
+mod start_menu_row;
 
 use crate::comp_view_parts::new_search_input;
 use crate::hotkey_binding::{HotkeyAction, HotkeyPrefs};
@@ -78,6 +79,8 @@ pub enum SettingsEvent {
     SetAutoUpdate(bool),
     /// Dữ liệu > "Kiểm tra ngay" (the result comes back through `set_update_note`).
     CheckUpdateNow,
+    /// Dữ liệu > "Có lối tắt trong Start Menu" (the result comes back through `set_start_menu_state`).
+    SetStartMenu(bool),
     /// Phím tắt: a global hotkey changed (already applied; the owner remembers it).
     SetHotkeys(HotkeyPrefs),
 }
@@ -101,6 +104,9 @@ pub struct SettingsView {
     auto_update: bool,
     /// Result of the last "Kiểm tra ngay": (text, ok).
     update_note: Option<(SharedString, bool)>,
+    /// The Start menu shortcut exists, and why the last change failed (`start_menu_row`).
+    start_menu: bool,
+    start_menu_error: Option<SharedString>,
     /// Global hotkeys (`hotkey_section`): mirror of the prefs, refreshed by `open`.
     hotkeys: HotkeyPrefs,
     /// Per action: Windows refused the combination (another program owns it).
@@ -127,6 +133,8 @@ impl SettingsView {
             note: None,
             auto_update: true,
             update_note: None,
+            start_menu: false,
+            start_menu_error: None,
             hotkeys: HotkeyPrefs::default(),
             hotkey_failed: [false; 2],
             hotkey_capture: None,
@@ -150,6 +158,8 @@ impl SettingsView {
         self.note = None;
         self.auto_update = tft_core::app_update_check::UpdateState::load().auto_check;
         self.update_note = None;
+        self.start_menu = crate::start_menu_shortcut::exists();
+        self.start_menu_error = None;
         window.focus(&self.focus, cx);
         cx.notify();
     }

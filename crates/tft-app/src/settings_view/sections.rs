@@ -172,6 +172,7 @@ impl SettingsView {
                     .child(ui_button("settings-open-data", ButtonVariant::Secondary, ButtonSize::Md, false, false, cx).child(button_icon("folder", 14.)).child("Mở thư mục").on_click(move |_, _, cx| cx.open_with_system(&dir))),
                 cx,
             ))
+            .child(self.start_menu_row(cx))
             .child(self.update_row(cx))
     }
 

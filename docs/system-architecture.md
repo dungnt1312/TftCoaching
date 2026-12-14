@@ -229,7 +229,9 @@ exclusive fullscreen.
   - "Đổi" records the next combination: a `cx.intercept_keystrokes` subscription swallows every key (so Esc cancels instead of closing the window and Ctrl+K does not open quick search) and `global_hotkey::set_suspended(true)` unregisters the current hotkeys meanwhile. The other action's combination is refused. "Tắt" turns one off, "Mặc định" restores the default.
   - `global_hotkey.rs`: the wanted bindings live in a static (`set_bindings`); a change posts `WM_APP` to the hotkey thread, which unregisters the old ids and registers the new ones (no restart) and reports per action whether Windows refused it. The settings row then shows "Phím tắt này đang bị chương trình khác dùng".
   - Tooltips read the current binding: `global_hotkey::label(action)` (launcher) and `pinned_comps_window::HOTKEY_LABEL` (a `Display` value, so `{HOTKEY_LABEL}` in the pin / hide tooltips prints it).
-- **Dữ liệu:** cache folder path + "Mở thư mục".
+- **Dữ liệu:** cache folder path + "Mở thư mục"; Start menu shortcut on / off (`start_menu_shortcut.rs`:
+  created on the first start and when the exe path changes, so a deleted one stays deleted; never
+  by debug builds or `TFT_CACHE_DIR` runs).
 - **Dev aid:** `TFT_OPEN_SETTINGS=appearance|account|ai|shortcuts|data`.
 ## Comp detail ("Triển khai" modal, the only container)
 
