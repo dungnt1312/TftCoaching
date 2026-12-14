@@ -1,6 +1,7 @@
 //! Open match of the "Lịch sử đấu" list (body of `player_match_modal`): loads the whole lobby on first open (background,
 //! cached on disk), then shows "Phân tích" (notes, me vs lobby numbers, comp + missing units,
-//! carries' items vs popular items) or "Người chơi (8)" (`player_match_lobby_view`).
+//! carries' items vs popular items) or "Người chơi (8)" (`player_match_lobby_view`). The round tabs
+//! of recorded matches come from `player_match_timeline_state`.
 
 use crate::app_navigation::NavTarget;
 use crate::comp_view_parts::link;
@@ -31,6 +32,16 @@ pub(crate) enum DetailState {
 pub(crate) enum DetailTab {
     Analysis,
     Lobby,
+    /// "Tổng kết", "Dòng thời gian", "Chi tiết vòng": only for recorded matches.
+    Recap,
+    Timeline,
+    Round,
+}
+
+impl DetailTab {
+    pub(crate) fn needs_recording(self) -> bool {
+        matches!(self, DetailTab::Recap | DetailTab::Timeline | DetailTab::Round)
+    }
 }
 
 impl PlayerScreen {
@@ -48,6 +59,7 @@ impl PlayerScreen {
         if !matches!(self.details.get(&m.match_id), Some(DetailState::Ready(..)) | Some(DetailState::Loading)) {
             self.load_detail(m.match_id.clone(), m.detail_url.clone(), cx);
         }
+        self.open_timeline(m, cx);
         self.ensure_analysis(&m.match_id);
         cx.notify();
     }
@@ -63,7 +75,11 @@ impl PlayerScreen {
         else {
             return;
         };
-        let analysis = detail.player_index(&puuid, &riot_id).map(|me| Rc::new(analyze_match(detail, me, snapshot)));
+        let analysis = detail.player_index(&puuid, &riot_id).map(|me| {
+            let mut analysis = analyze_match(detail, me, snapshot);
+            analysis.notes.extend(self.round_notes(match_id));
+            Rc::new(analysis)
+        });
         self.analyses.insert(match_id.to_string(), analysis);
     }
 
@@ -90,15 +106,19 @@ impl PlayerScreen {
     pub(crate) fn render_match_detail(&self, snapshot: &MetaSnapshot, m: &PlayerMatch, cx: &mut Context<Self>) -> AnyElement {
         let tk = tokens(cx);
         let match_id = m.match_id.as_str();
+        let tab = self.shown_detail_tab(m);
+        if tab.needs_recording() {
+            return div().p(px(16.)).child(self.render_round_tab(snapshot, m, tab, cx)).into_any_element();
+        }
         let body = match self.details.get(match_id) {
             None | Some(DetailState::Loading) => div().text_color(tk.text_secondary).child("Đang tải phòng đấu...").into_any_element(),
             Some(DetailState::Error(message)) => div().text_color(tk.danger).child(format!("Không tải được phòng đấu: {message}")).into_any_element(),
             Some(DetailState::Ready(detail)) => {
                 let analysis = self.analyses.get(match_id).cloned().flatten();
-                match (self.detail_tab, &analysis) {
+                match (tab, &analysis) {
                     (DetailTab::Analysis, Some(a)) => render_analysis(snapshot, detail, a, cx).into_any_element(),
                     (DetailTab::Analysis, None) => div().text_color(tk.text_secondary).child("Không tìm thấy người chơi này trong dữ liệu trận.").into_any_element(),
-                    (DetailTab::Lobby, _) => self.render_lobby(snapshot, m, detail, analysis.as_deref(), cx).into_any_element(),
+                    _ => self.render_lobby(snapshot, m, detail, analysis.as_deref(), cx).into_any_element(),
                 }
             }
         };
@@ -118,7 +138,7 @@ fn note_style(tone: NoteTone, cx: &App) -> (&'static str, Hsla) {
 }
 
 /// One number of the "me vs lobby" row: label, value, muted comparison.
-fn stat_tile(label: &str, value: String, sub: String, cx: &App) -> Div {
+pub(crate) fn stat_tile(label: &str, value: String, sub: String, cx: &App) -> Div {
     let tk = tokens(cx);
     v_flex()
         .flex_1()

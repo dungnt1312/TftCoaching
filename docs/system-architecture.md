@@ -400,8 +400,16 @@ the modal adds "Đội hình dùng …" below.
   level badge, name + rank emblem, elimination time · round · gold · kills, board value + lobby
   rank with a bar vs the strongest board, every active trait over the units; the looked-up player
   highlighted) / "Phân tích" (5 equal stat tiles, then "Nhận xét" card with icon markers next to
-  "Đội hình meta" + "Trang bị tướng chủ lực" table). MetaTFT's Timeline / Round Detail / Shop
-  Analysis need its in-game app data and are not available.
+  "Đội hình meta" + "Trang bị tướng chủ lực" table). MetaTFT's Shop Analysis
+  (roll luck) is not built.
+- Round tabs of the match modal, shown only when `PlayerMatch::timeline_url` is set (the player had
+  MetaTFT's desktop app on; the profile's `app_matches` is linked by elimination time, ±120 s):
+  "Tổng kết" (tiles, standings chart, win rate + top damage unit per phase, worst loss), "Dòng thời
+  gian" (one line per round), "Chi tiết vòng" (both boards, bench, shops, damage; opens on the worst
+  loss; ← / →). Core: `match_timeline` (model), `match_timeline_parsing` + `_raw_models` (lenient:
+  the recorder writes "" for unknown numbers; `me.health` = after the round; rolls = shops − 1),
+  `match_timeline_summary` (pure; also the round notes added to "Phân tích"). Augments and win
+  chances in the file are never read; opponents' boards live only in the HTTP cache, like the lobby.
 - Shared: `ui_layout::underline_tab` / `underline_tab_strip` (also used by the comp detail tabs).
 - `rank_emblem_cache` (core): rank emblems downloaded once to `icons/ranks/{big,small}/<tier>.png`
   (CommunityDragon 500px + MetaTFT CDN 80px; negative cache for a week) on a background task after
@@ -420,7 +428,7 @@ the modal adds "Đội hình dùng …" below.
 - `player_history_insights` (Insight tab, same filter): placement trend (rolling avg 5), streaks,
   best / worst game, comps played vs meta avg, placement by final level / stage / patch.
   `round_label`: rounds 1–4 = stage 1, then 7 per stage (34 → "6-2").
-- Dev aids: `TFT_PLAYER_TAB=history|overview|insights`, `TFT_PLAYER_EXPAND=1|lobby` (opens newest match). An open match is a modal over the page (`player_match_modal`: scrim, ✕ / Esc / click outside), not an expanded row.
+- Dev aids: `TFT_PLAYER_TAB=history|overview|insights`, `TFT_PLAYER_EXPAND=1|lobby|recap|timeline|round` (opens newest match). An open match is a modal over the page (`player_match_modal`: scrim, ✕ / Esc / click outside), not an expanded row.
 - Follow ("Theo dõi", `followed_players_store` + `screens/player/player_follow_*`): ☆ next to
   "Tìm" follows the shown profile (max 12). Only (region, Riot ID) is saved
   (`followed-players.json`); the "Đang theo dõi" cards (rank, last 8 placements, LP ± of the last

@@ -3,7 +3,8 @@
 //! - header: placement badge, "Hạng 5 · Xếp hạng" + one meta line (time, length, last round,
 //!   level, LP, lobby rank), the icon actions + "Hỏi AI phân tích trận", close;
 //! - the final board (traits over units) on a subtle strip;
-//! - underline tabs "Người chơi (8)" (default, `player_match_lobby_view`) / "Phân tích";
+//! - underline tabs "Người chơi (8)" (default, `player_match_lobby_view`) / "Phân tích", plus
+//!   "Tổng kết" / "Dòng thời gian" / "Chi tiết vòng" when the match was recorded by MetaTFT's app;
 //! - the scrolling tab body (`render_match_detail`).
 //!
 //! The panel is as tall as its content, up to 90% of the page.
@@ -61,7 +62,7 @@ impl PlayerScreen {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(self.render_modal_header(m, cx))
             .child(render_modal_board(snapshot, m, cx))
-            .child(self.render_modal_tabs(cx))
+            .child(self.render_modal_tabs(m, cx))
             .child(div().id("pm-modal-body").flex_shrink_1().min_h_0().overflow_y_scrollbar().child(self.render_match_detail(snapshot, m, cx)));
         Some(
             div()
@@ -147,10 +148,18 @@ impl PlayerScreen {
             .child(close)
     }
 
-    /// "Người chơi (8)" / "Phân tích".
-    fn render_modal_tabs(&self, cx: &mut Context<Self>) -> Div {
-        let tabs = [(DetailTab::Lobby, "Người chơi (8)"), (DetailTab::Analysis, "Phân tích")].map(|(tab, label)| {
-            underline_tab(SharedString::from(format!("pm-detail-tab-{label}")), label, tab == self.detail_tab, cx).on_click(cx.listener(move |this, _, _, cx| {
+    /// "Người chơi (8)" / "Phân tích" + the round tabs of a recorded match.
+    fn render_modal_tabs(&self, m: &PlayerMatch, cx: &mut Context<Self>) -> Div {
+        const TABS: [(DetailTab, &str); 5] = [
+            (DetailTab::Lobby, "Người chơi (8)"),
+            (DetailTab::Analysis, "Phân tích"),
+            (DetailTab::Recap, "Tổng kết"),
+            (DetailTab::Timeline, "Dòng thời gian"),
+            (DetailTab::Round, "Chi tiết vòng"),
+        ];
+        let shown = self.shown_detail_tab(m);
+        let tabs = TABS.into_iter().filter(|(tab, _)| !tab.needs_recording() || !m.timeline_url.is_empty()).map(|(tab, label)| {
+            underline_tab(SharedString::from(format!("pm-detail-tab-{label}")), label, tab == shown, cx).on_click(cx.listener(move |this, _, _, cx| {
                 this.detail_tab = tab;
                 cx.notify();
             }))

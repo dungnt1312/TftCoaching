@@ -25,6 +25,7 @@ use player::player_match_actions::CopyKind;
 use player::player_search_history_actions::HistoryDropdown;
 use player::player_lp_trend_card::LpWindow;
 use player::player_match_detail_panel::{DetailState, DetailTab};
+use player::player_match_timeline_state::TimelineView;
 use player::player_view_cache::PlayerViewCache;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -121,6 +122,8 @@ pub struct PlayerScreen {
     /// Analysis of the looked-up player per loaded match (cleared on new search / snapshot).
     analyses: HashMap<String, Option<Rc<MatchAnalysis>>>,
     detail_tab: DetailTab,
+    /// Round-by-round recordings of opened matches + what their tabs show.
+    pub(crate) timeline: TimelineView,
     /// Last search remembered from a previous run, searched once when the snapshot first arrives.
     pending_autoload: bool,
     /// Bumped per search so a slow older response cannot overwrite a newer one.
@@ -189,6 +192,7 @@ impl PlayerScreen {
             analyses: HashMap::new(),
             // MetaTFT opens a match on its players list.
             detail_tab: DetailTab::Lobby,
+            timeline: TimelineView::default(),
             pending_autoload,
             request_id: 0,
             follow: FollowState::load(),
@@ -279,6 +283,17 @@ impl Render for PlayerScreen {
                 if ev.keystroke.key == "escape" && this.expanded.is_some() {
                     this.close_match(window, cx);
                     cx.stop_propagation();
+                }
+                // ← / → step through the rounds of "Chi tiết vòng" (Alt+← stays "back").
+                let arrow = match ev.keystroke.key.as_str() {
+                    "left" => Some(false),
+                    "right" => Some(true),
+                    _ => None,
+                };
+                if let Some(forward) = arrow.filter(|_| !ev.keystroke.modifiers.modified() && this.modal_focus.contains_focused(window, cx)) {
+                    if this.step_round(forward, cx) {
+                        cx.stop_propagation();
+                    }
                 }
             }))
             .child(

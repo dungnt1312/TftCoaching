@@ -84,10 +84,16 @@ impl PlayerScreen {
                     screen.fetch_tacticians(tacticians, cx);
                 }
                 // Dev aid for off-screen screenshots: `TFT_PLAYER_EXPAND=1` opens the newest match
-                // (`=lobby` on its lobby tab).
+                // (`=lobby|recap|timeline|round` on that tab).
                 if let (Ok(mode), LookupState::Result(profile, ..)) = (std::env::var("TFT_PLAYER_EXPAND"), &screen.state) {
                     if let Some(first) = profile.matches.first().cloned() {
-                        screen.detail_tab = if mode == "lobby" { DetailTab::Lobby } else { DetailTab::Analysis };
+                        screen.detail_tab = match mode.as_str() {
+                            "lobby" => DetailTab::Lobby,
+                            "recap" => DetailTab::Recap,
+                            "timeline" => DetailTab::Timeline,
+                            "round" => DetailTab::Round,
+                            _ => DetailTab::Analysis,
+                        };
                         screen.toggle_match(&first, cx);
                     }
                 }

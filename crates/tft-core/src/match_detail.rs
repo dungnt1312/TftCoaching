@@ -77,11 +77,17 @@ impl MatchDetail {
     }
 }
 
-/// Downloads (or reuses the cached) lobby of a match. Only MetaTFT https URLs are fetched.
-pub fn fetch_match_detail(url: &str, force: bool) -> Result<MatchDetail> {
+/// Match files are linked from a web response: only MetaTFT's own https hosts are fetched.
+pub(crate) fn ensure_metatft_url(url: &str) -> Result<()> {
     let parsed = reqwest::Url::parse(url).context("link trận không hợp lệ")?;
     let host = parsed.host_str().unwrap_or("");
     anyhow::ensure!(parsed.scheme() == "https" && (host == "metatft.com" || host.ends_with(".metatft.com")), "link trận không phải của MetaTFT");
+    Ok(())
+}
+
+/// Downloads (or reuses the cached) lobby of a match. Only MetaTFT https URLs are fetched.
+pub fn fetch_match_detail(url: &str, force: bool) -> Result<MatchDetail> {
+    ensure_metatft_url(url)?;
     let client = http_client()?;
     let raw: RawMatchJson = get_cached_json(&client, url, MATCH_TTL_MS, force).map_err(|err| {
         let text = format!("{err:#}");

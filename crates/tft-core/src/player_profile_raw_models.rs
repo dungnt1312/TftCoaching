@@ -15,6 +15,10 @@ pub(crate) struct RawProfile {
     pub ranked: RawRanked,
     #[serde(default, deserialize_with = "null_as_default")]
     pub matches: Vec<RawMatch>,
+    /// Games recorded by MetaTFT's desktop app (one `RawAppMatchLink` per game, read one by one:
+    /// a bad entry must not cost the whole profile).
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub app_matches: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "null_as_default")]
     pub ranked_rating_changes: Vec<RawRatingChange>,
     /// set name ("TFTSet18") → queue id ("1100") → final rank of that set.
@@ -25,6 +29,15 @@ pub(crate) struct RawProfile {
     pub ranked_season_stats: BTreeMap<String, RawSeasonStats>,
     #[serde(default, deserialize_with = "null_as_default")]
     pub server_rank: RawServerRank,
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct RawAppMatchLink {
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub match_data_url: String,
+    /// Upload time (epoch ms): a few seconds after the player went out of the game.
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub created_timestamp: u64,
 }
 
 #[derive(Deserialize, Default)]
@@ -116,6 +129,9 @@ pub(crate) struct RawSummary {
     pub level: u8,
     #[serde(default, deserialize_with = "null_as_default")]
     pub last_round: u8,
+    /// Seconds into the game when the player went out.
+    #[serde(default, deserialize_with = "crate::match_timeline_raw_models::number")]
+    pub time_eliminated: f64,
     /// The player's own little legend (tactician) UUID, shown as the match row's portrait.
     #[serde(default, deserialize_with = "null_as_default")]
     pub little_legend: String,

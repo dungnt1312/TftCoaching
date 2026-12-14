@@ -5,7 +5,7 @@
 use crate::meta_cache_store::cache_dir;
 use crate::http_json_cache::get_cached_json;
 use crate::metatft_client::http_client;
-use crate::player_profile_raw_models::{RawMatch, RawProfile, RawRanked};
+use crate::player_profile_raw_models::{RawAppMatchLink, RawMatch, RawProfile, RawRanked};
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +20,9 @@ pub const NORMAL_QUEUE: u32 = 1090;
 /// A rating jump bigger than this between two consecutive ranked games means games are missing
 /// from the history (or decay), so no LP change is shown for that match.
 const MAX_LP_DELTA: i32 = 200;
+/// A recording is uploaded 10–40 s after the player goes out; anything further off belongs to
+/// another game (the next closest one is always many minutes away).
+const RECORDING_TOLERANCE_MS: u64 = 120 * 1000;
 
 /// One unit on the final board of a match.
 #[derive(Debug, Clone, PartialEq)]
@@ -50,6 +53,8 @@ pub struct PlayerMatch {
     pub match_id: String,
     /// MetaTFT's full match JSON (whole lobby), e.g. "https://matches3.metatft.com/VN2_1.json".
     pub detail_url: String,
+    /// Round-by-round recording (`match_timeline`); empty unless the player had MetaTFT's app on.
+    pub timeline_url: String,
     /// Ranked LP won/lost in this match (rating after − before); `None` for non-ranked games or
     /// when the rating before/after is unknown.
     pub lp_delta: Option<i32>,
@@ -210,7 +215,10 @@ fn profile_from_raw(raw: RawProfile, region: &str, riot_id: &str, set_name: &str
     let rank_after_newest = if rank_read_ms.is_none_or(|read| read >= newest_ranked_ms) { rank_numeric } else { 0 };
     let mut matches: Vec<PlayerMatch> = Vec::with_capacity(raw.matches.len());
     let ratings_before: Vec<(u32, i32)> = raw.matches.iter().map(|m| (m.queue_id, m.summary.player_rating_numeric)).collect();
+    let eliminated_ms: Vec<u64> = raw.matches.iter().map(eliminated_at_ms).collect();
     matches.extend(raw.matches.into_iter().map(PlayerMatch::from));
+    let recordings: Vec<RawAppMatchLink> = raw.app_matches.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
+    link_recordings(&mut matches, &eliminated_ms, &recordings);
     apply_lp_deltas(&mut matches, &ratings_before, rank_after_newest);
     Ok(PlayerProfile {
         rank_numeric,
@@ -228,6 +236,22 @@ fn profile_from_raw(raw: RawProfile, region: &str, riot_id: &str, set_name: &str
         ranked_games: raw.ranked.num_games,
         matches,
     })
+}
+
+/// When the player went out (epoch ms); the match timestamp is the END of the whole game.
+fn eliminated_at_ms(m: &RawMatch) -> u64 {
+    (m.match_timestamp + (m.summary.time_eliminated.max(0.) * 1000.) as u64).saturating_sub(m.game_duration as u64 * 1000)
+}
+
+/// Gives each recording to the match whose elimination time is closest (the lists share no id).
+fn link_recordings(matches: &mut [PlayerMatch], eliminated_ms: &[u64], recordings: &[RawAppMatchLink]) {
+    for rec in recordings.iter().filter(|r| !r.match_data_url.is_empty()) {
+        let distance = |at: &u64| at.abs_diff(rec.created_timestamp);
+        let closest = eliminated_ms.iter().enumerate().min_by_key(|(_, at)| distance(at));
+        if let Some((i, _)) = closest.filter(|(_, at)| distance(at) <= RECORDING_TOLERANCE_MS) {
+            matches[i].timeline_url = rec.match_data_url.clone();
+        }
+    }
 }
 
 /// Fills `rating_after` and `lp_delta` of ranked matches (newest first): each match's rating-after
@@ -335,6 +359,7 @@ impl From<RawMatch> for PlayerMatch {
             rating_after: None,
             match_id: m.riot_match_id,
             detail_url: m.match_data_url,
+            timeline_url: String::new(),
         }
     }
 }

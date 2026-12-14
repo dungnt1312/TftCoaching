@@ -94,6 +94,13 @@ Built, wired, tests green; not yet checked visually in the running app (owner wa
 - One search box + a card per condition, results row, 10 tabs of full-width tables with min games / name / cost / item kind filters.
 - Place Change = with vs without; Unit Delta column; frequency bars. Not yet (MetaTFT has them): Collab tab, +1 Traits column on comps, "No items" row, popular filters.
 
+## Done 2026-12-14 — match detail round by round (gap vs MetaTFT's app)
+
+- **Lịch sử đấu**: matches played with MetaTFT's app running get 3 more tabs — Tổng kết, Dòng thời gian, Chi tiết vòng — and round notes in "Phân tích". Other matches look as before.
+- Owner decision: opponents' boards per round are shown (post-game, cache only). Augments and win chance in the same data stay unread.
+- Roll count differs from MetaTFT on purpose: it also counts the free shop of each round.
+- Not yet: shop analysis (roll luck), round data for the AI chat tool.
+
 ## Backlog (ideas, not scheduled)
 
 4. **Own stats** — covered by the Player page + AI chat analysis.
