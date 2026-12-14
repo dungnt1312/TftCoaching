@@ -4,6 +4,7 @@
 //! model sees every name + description in its system prompt, reads a skill with `read_skill` and
 //! creates / improves one with `write_skill`. A first run seeds `DEFAULT_SKILLS`.
 
+use crate::agent_skills_default_upgrade::is_retired_default;
 use crate::meta_cache_store::cache_dir;
 use anyhow::{Context, Result, anyhow};
 use std::path::PathBuf;
@@ -51,7 +52,7 @@ const DEFAULT_SKILLS: [(&str, &str, &str); 5] = [
     ),
     (
         "phan-tich-tran",
-        "Phân tích một trận cụ thể theo mã trận (VN2_...): vì sao ra hạng đó, 3 lỗi lớn nhất, cách sửa.",
+        "Phân tích / trả lời câu hỏi về một trận cụ thể theo mã trận (VN2_...): đội hình, đồ, so với phòng, vì sao ra hạng đó.",
         include_str!("default_agent_skills/phan-tich-tran.md"),
     ),
     (
@@ -93,7 +94,8 @@ fn parse_file_text(name: &str, text: &str) -> Skill {
 }
 
 /// Writes every default not offered yet (all of them on the first run; later only new ones),
-/// then records them in the marker so a default the user deleted stays deleted.
+/// then records them in the marker so a default the user deleted stays deleted. A default the app
+/// rewrote since replaces its old text if nobody edited it.
 fn ensure_seeded() {
     let dir = skills_dir();
     let fresh = !dir.exists();
@@ -108,13 +110,15 @@ fn ensure_seeded() {
     };
     let mut changed = false;
     for (name, description, content) in DEFAULT_SKILLS {
-        if offered.iter().any(|o| o == name) {
-            continue;
-        }
         let path = dir.join(format!("{name}.md"));
-        if !path.exists() {
+        let known = offered.iter().any(|o| o == name);
+        let outdated = std::fs::read_to_string(&path).is_ok_and(|text| is_retired_default(name, &parse_file_text(name, &text).content));
+        if outdated || (!known && !path.exists()) {
             let skill = Skill { name: name.into(), description: description.into(), content: content.trim().into() };
             let _ = std::fs::write(path, to_file_text(&skill));
+        }
+        if known {
+            continue;
         }
         offered.push(name.to_string());
         changed = true;

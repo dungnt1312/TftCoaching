@@ -344,14 +344,16 @@ the modal adds "Đội hình dùng …" below.
 
 ## AI match analysis
 
-- "Hỏi AI phân tích trận" sends only the match id + Riot ID + server. The chat model reads the
+- "Hỏi AI phân tích trận" puts a short editable question (match id + Riot ID + server) in the chat input. The chat model reads the
   default skill `phan-tich-tran` (`tft-core/src/default_agent_skills/phan-tich-tran.md`, seeded via
-  `agent_skills_store`; new defaults are seeded once into existing installs, `.seeded` marker) and
+  `agent_skills_store`; new defaults are seeded once into existing installs, `.seeded` marker; a rewritten default replaces
+  the old text only if unedited: add the old text's hash to `agent_skills_default_upgrade.rs`) and
   calls `get_match_detail` (`llm_chat_tool_match.rs`): lobby of 8 (placement, level, eliminated
   round/minute, gold left, kills, board strength rank, 3★ count, traits with breakpoints, units with
   stars/items/unlock, matched meta comp with tier/levelling/carry builds) + the app's analysis of
   the player (level/items vs lobby, missing units, contested, carries vs popular items, notes, LP).
-  End-of-game data only.
+  End-of-game data only. The skill explains the match and follows the question asked (owner decision): no fixed
+  template, mistakes are listed only when asked for.
 
 - Comp details are prefetched: on every snapshot `CompsScreen::prefetch_details` loads each listed /
   mainstream comp's `comp_details` in the background, one at a time with a 250 ms pause (disk cache
@@ -437,7 +439,7 @@ the modal adds "Đội hình dùng …" below.
   profile; a lookup of a followed player refreshes its card for free.
 
 - Search box dropdown (`player_search_history_*`, MetaTFT look: profile icon with rank-coloured ring, bold Riot ID, server + rank in the tier colour, rows split by lines): owner first ("Bạn"), then MRU history (`tft_core::player_search_history_store`, `player-search-history.json`, 20 max, recorded on every successful profile load with rank + profile icon), followed players (★) and debounced (400 ms, cached) `player_search::search_players` suggestions. Rows saved without rank / icon are looked up by name in the background (6 per opening, once per run) and written back. Opens on focus / typing / ↓, ↑↓ Enter Esc via captured input actions, closes on blur / outside click. Dev aid `TFT_PLAYER_SHOW_HISTORY=1` opens it (empty box when nothing is auto-loaded).
-- Match actions (`player_match_actions`, `player_match_summary_text` - pure, tested): copy summary / match id, open MetaTFT profile, "Hỏi AI phân tích trận" -> `NavTarget::AskAi(prompt)` -> `AppRoot::go_to` opens the chat and calls `ChatSidebar::submit`; if it refuses (busy) the prompt is copied to the clipboard instead.
+- Match actions (`player_match_actions`, `player_match_summary_text` - pure, tested): copy summary / match id, open MetaTFT profile, "Hỏi AI phân tích trận" -> `NavTarget::AskAi(prompt)` -> `AppRoot::go_to` opens the chat and calls `ChatSidebar::draft_prompt` (`chat_prompt_draft.rs`): the prompt goes in the input, below any typed text, and is never sent by the app.
 
 ## Match-history analysis (`player_coaching_*`, core only)
 
@@ -625,7 +627,7 @@ checkbox list with emblems that stays open while ticking, hidden in Double Up), 
   empty state ("Cấu hình AI" -> Cài đặt › Trợ lý AI) over a disabled composer; every "Hỏi AI" button is dimmed
   with the tooltip "Cần cấu hình AI trong Cài đặt", and `NavTarget::AskAi` opens the AI settings instead.
   Saving valid settings unlocks everything without a restart.
-- **Hỏi AI**: `NavTarget::AskAi(comp_ask_ai_prompt(title, id))` -> chat opens and submits. The prompt names the
+- **Hỏi AI**: `NavTarget::AskAi(comp_ask_ai_prompt(title, id))` -> chat opens with the prompt in its input (not sent). The prompt names the
   default skill `huong-dan-doi-hinh` (`tft-core/src/default_agent_skills/`, seeded once via `DEFAULT_SKILLS`) and
   `get_comp_details` (arg `name`).
 - Search (`list_model::search_key`, accent-insensitive) matches comp title + unit names + carry item names + trait

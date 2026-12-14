@@ -113,10 +113,7 @@ impl ChatSidebar {
                 .cursor_pointer()
                 .hover(|s| s.bg(tk.hover))
                 .child(*text)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.input.update(cx, |state, cx| state.set_value(*text, window, cx));
-                    this.focus_input(window, cx);
-                }))
+                .on_click(cx.listener(move |this, _, window, cx| this.draft_prompt(text, window, cx)))
         });
         v_flex()
             .gap(px(8.))

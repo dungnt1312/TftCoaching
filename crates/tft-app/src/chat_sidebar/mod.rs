@@ -10,6 +10,7 @@ mod chat_dev_autostart;
 mod chat_history_persist;
 mod chat_library_views;
 mod chat_panel_render;
+mod chat_prompt_draft;
 mod chat_settings_form;
 mod chat_turn_runner;
 
@@ -74,6 +75,8 @@ pub struct ChatSidebar {
     pub(crate) memories: Vec<MemoryEntry>,
     pub(crate) skills: Vec<Skill>,
     pub(crate) input: Entity<TextareaState>,
+    /// Last prepared question put in the input (`chat_prompt_draft`).
+    last_prompt: Option<String>,
     pub(crate) scroll: ScrollHandle,
     _subscription: Subscription,
 }
@@ -108,6 +111,7 @@ impl ChatSidebar {
             memories: Vec::new(),
             skills: Vec::new(),
             input,
+            last_prompt: None,
             scroll: ScrollHandle::new(),
             _subscription: subscription,
         }

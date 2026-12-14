@@ -7,6 +7,7 @@ pub mod app_update_install;
 pub mod augment_icon_tint;
 pub mod champion_hex_portrait;
 pub mod augment_related_comps;
+mod agent_skills_default_upgrade;
 pub mod agent_skills_store;
 pub mod chat_answer_icons;
 pub mod chat_history_store;

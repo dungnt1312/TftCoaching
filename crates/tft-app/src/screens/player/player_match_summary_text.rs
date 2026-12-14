@@ -64,12 +64,10 @@ pub(crate) fn match_summary_text(player: &str, region: &str, m: &PlayerMatch, no
     out.join("\n")
 }
 
-/// "Hỏi AI phân tích trận": only the match id + who to analyse. The chat model fetches the lobby
-/// and the app's analysis itself with its `get_match_detail` tool (and more if it needs).
+/// "Hỏi AI phân tích trận": a short question the owner can edit before sending. The chat model
+/// picks the `phan-tich-tran` skill and the `get_match_detail` tool by itself from the match id.
 pub(crate) fn ask_ai_prompt(match_id: &str, riot_id: &str, region: &str) -> String {
-    format!(
-        "Phân tích trận {match_id} của {riot_id} (server {region}) theo skill phan-tich-tran: đọc skill bằng read_skill,          lấy dữ liệu bằng get_match_detail, tự tổng hợp rồi chỉ ra 3 lỗi lớn nhất và cách cải thiện cụ thể."
-    )
+    format!("Phân tích trận {match_id} của {riot_id} (server {region}).")
 }
 
 /// Boards of the top `n` placements of a loaded lobby (skipping the analysed player `me`), one
@@ -156,9 +154,9 @@ mod tests {
     }
 
     #[test]
-    fn prompt_names_match_player_and_tool() {
+    fn prompt_is_a_short_neutral_question() {
         let p = ask_ai_prompt("VN2_1", "A#B", "VN2");
-        assert!(p.contains("VN2_1") && p.contains("A#B") && p.contains("get_match_detail") && p.contains("phan-tich-tran"));
+        assert_eq!(p, "Phân tích trận VN2_1 của A#B (server VN2).");
     }
 
     #[test]

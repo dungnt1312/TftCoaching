@@ -46,7 +46,8 @@ impl AppRoot {
             self.set_filter(filter, window, cx);
             return;
         }
-        // Prepared prompt: open the chat panel (like Ctrl+L) and send it as a user turn.
+        // Prepared prompt: open the chat panel (like Ctrl+L) and put it in the composer; the owner
+        // edits and sends it.
         if let NavTarget::AskAi(text) = target {
             // No AI provider yet: every "Hỏi AI" button leads to Cài đặt › Trợ lý AI instead.
             if !crate::ai_ready_gate::ai_ready(cx) {
@@ -56,17 +57,7 @@ impl AppRoot {
                 self.prefs.chat_open = true;
                 self.save_prefs();
             }
-            // `submit` refuses while a turn runs (or when AI / meta are not ready; it explains
-            // those itself): keep the prompt on the clipboard so it is never lost.
-            let sent = self.screens.chat.update(cx, |chat, cx| {
-                let sent = chat.submit(text.clone(), cx);
-                chat.focus_input(window, cx);
-                sent
-            });
-            if !sent {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                self.screens.player.update(cx, |p, cx| p.note_ai_prompt_copied(cx));
-            }
+            self.screens.chat.update(cx, |chat, cx| chat.draft_prompt(&text, window, cx));
             cx.notify();
             return;
         }

@@ -1,4 +1,4 @@
-//! "Hỏi AI" button of a comp (row + "Triển khai" modal header): opens the chat panel with a ready prompt that
+//! "Hỏi AI" button of a comp (row + "Triển khai" modal header): opens the chat panel with a ready prompt in its input that
 //! points the agent at the `huong-dan-doi-hinh` skill and the `get_comp_details` tool. Locked (dimmed,
 //! "configure first" tooltip, click opens the AI settings) while no AI provider is set.
 
@@ -24,7 +24,7 @@ pub fn ask_ai_button(scope: &str, comp_id: &str, title: &str, variant: ButtonVar
     let button = ui_button(SharedString::from(format!("{scope}-ask-ai-{comp_id}")), variant, ButtonSize::Sm, false, false, cx)
         .flex_none()
         .child(crate::ui::ui_button::button_icon("sparkles", 13.)).child("Hỏi AI")
-        .when(ai_ready(cx), |b| b.tooltip(|window, cx| Tooltip::new("Mở chat AI và nhờ hướng dẫn chơi đội hình này").build(window, cx)))
+        .when(ai_ready(cx), |b| b.tooltip(|window, cx| Tooltip::new("Mở chat AI với câu hỏi soạn sẵn về đội hình này").build(window, cx)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
             cx.stop_propagation();
@@ -37,7 +37,7 @@ pub fn ask_ai_button(scope: &str, comp_id: &str, title: &str, variant: ButtonVar
 pub fn ask_ai_icon_button(scope: &str, comp_id: &str, title: &str, cx: &App) -> Stateful<Div> {
     let prompt = comp_ask_ai_prompt(title, comp_id);
     let button = ui_icon_button(SharedString::from(format!("{scope}-ask-ai-{comp_id}")), "sparkles", IconButtonVariant::Ghost, ButtonSize::Sm, false, false, cx)
-        .when(ai_ready(cx), |b| b.tooltip(|window, cx| Tooltip::new("Hỏi AI — nhờ hướng dẫn chơi đội hình này").build(window, cx)))
+        .when(ai_ready(cx), |b| b.tooltip(|window, cx| Tooltip::new("Hỏi AI — câu hỏi soạn sẵn về đội hình này").build(window, cx)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
             cx.stop_propagation();

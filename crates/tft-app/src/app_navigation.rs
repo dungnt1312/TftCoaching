@@ -211,7 +211,7 @@ pub enum NavTarget {
     CompOnPage(String),
     /// "Người chơi" page looking up this Riot ID on this server (leaderboard rows, lobby names).
     Player { region: String, riot_id: String },
-    /// Opens the AI chat panel and sends this prepared prompt ("Hỏi AI phân tích trận").
+    /// Opens the AI chat panel with this prepared prompt in its input, not sent ("Hỏi AI phân tích trận").
     AskAi(String),
     /// Opens the team builder ("Xếp đội hình") as a modal over the current page.
     OpenBuilder,

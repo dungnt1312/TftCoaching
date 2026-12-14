@@ -1,5 +1,5 @@
 //! Actions on one match of the "Lịch sử đấu" page: copy its summary / id, open the player's
-//! MetaTFT page and "Hỏi AI phân tích trận" (opens the chat with a prepared prompt). The actions
+//! MetaTFT page and "Hỏi AI phân tích trận" (opens the chat with a prepared prompt in its input). The actions
 //! sit in the match modal's header; a small copy icon sits on the match row itself.
 
 use super::player_match_summary_text::{SummaryNames, ask_ai_prompt, match_summary_text, metatft_profile_url, winner_lines};
@@ -24,8 +24,6 @@ const AI_WINNERS: usize = 3;
 pub(crate) enum CopyKind {
     Summary,
     MatchId,
-    /// The AI prompt could not be sent (chat busy) and was copied instead.
-    AskAi,
 }
 
 /// Runs `f` with display-name lookups backed by the snapshot.
@@ -78,13 +76,6 @@ impl PlayerScreen {
             .ok();
         })
         .detach();
-    }
-
-    /// The chat refused the prompt: show "Đã chép câu hỏi" on the open match's AI button.
-    pub(crate) fn note_ai_prompt_copied(&mut self, cx: &mut Context<Self>) {
-        if let Some(key) = self.expanded.clone() {
-            self.flag_copied((key, CopyKind::AskAi), cx);
-        }
     }
 
     pub(crate) fn copy_match_summary(&mut self, m: &PlayerMatch, cx: &mut Context<Self>) {
@@ -142,10 +133,9 @@ impl PlayerScreen {
             }
         }));
         let web = icon("web", "external-link", "Mở trên MetaTFT", cx).on_click(cx.listener(move |this, _, _, cx| this.open_match_on_metatft(&c, cx)));
-        let ask_label = if self.is_copied(m, CopyKind::AskAi) { "Đã chép câu hỏi — dán vào khung chat" } else { "Hỏi AI phân tích trận" };
         let ask = ui_button(SharedString::from(format!("pm-act-ask-ai-{key}")), ButtonVariant::Primary, ButtonSize::Md, false, false, cx)
             .child(button_icon("sparkles", 15.))
-            .child(ask_label)
+            .child("Hỏi AI phân tích trận")
             .on_click(cx.listener(move |this, _, _, cx| this.ask_ai_about_match(&d, cx)));
         let ask = crate::ai_ready_gate::gate_ask_button(ask, cx);
         h_flex().flex_none().items_center().gap(px(2.)).child(summary).child(id_btn).child(web).child(div().w(px(6.))).child(ask)
