@@ -352,7 +352,9 @@ the modal adds "Đội hình dùng …" below.
   round/minute, gold left, kills, board strength rank, 3★ count, traits with breakpoints, units with
   stars/items/unlock, matched meta comp with tier/levelling/carry builds) + the app's analysis of
   the player (level/items vs lobby, missing units, contested, carries vs popular items, notes, LP).
-  End-of-game data only. The skill explains the match and follows the question asked (owner decision): no fixed
+  End-of-game data; `has_round_data` says whether `get_match_rounds` (`llm_chat_tool_match_rounds.rs`) can tell how it went:
+  one line per round, level-ups, phases, streaks, rolls, the board at the end of each stage, or (with `rounds`, max 4) both boards
+  with positions, bench, buys and damage. Same recording and limits as the round tabs. The skill explains the match and follows the question asked (owner decision): no fixed
   template, mistakes are listed only when asked for.
 
 - Comp details are prefetched: on every snapshot `CompsScreen::prefetch_details` loads each listed /

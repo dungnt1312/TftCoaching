@@ -99,7 +99,7 @@ Built, wired, tests green; not yet checked visually in the running app (owner wa
 - **Lịch sử đấu**: matches played with MetaTFT's app running get 3 more tabs — Tổng kết, Dòng thời gian, Chi tiết vòng — and round notes in "Phân tích". Other matches look as before.
 - Owner decision: opponents' boards per round are shown (post-game, cache only). Augments and win chance in the same data stay unread.
 - Roll count differs from MetaTFT on purpose: it also counts the free shop of each round.
-- Not yet: shop analysis (roll luck), round data for the AI chat tool.
+- The AI chat reads the rounds too (`get_match_rounds`). Not yet: shop analysis (roll luck).
 
 ## Backlog (ideas, not scheduled)
 

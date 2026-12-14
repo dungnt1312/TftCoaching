@@ -88,6 +88,7 @@ pub fn default_registry() -> ToolRegistry {
         .register(Box::new(lookup::LookupGameEntities))
         .register(Box::new(player::GetPlayerHistory))
         .register(Box::new(crate::llm_chat_tool_match::GetMatchDetail))
+        .register(Box::new(crate::llm_chat_tool_match_rounds::GetMatchRounds))
         .register(Box::new(player::SearchPlayers))
         .register(Box::new(player::ListFollowedPlayers))
         .register(Box::new(self_improve::ReadSkill))

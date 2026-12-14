@@ -38,6 +38,7 @@ pub mod llm_chat_tool_board;
 pub mod llm_chat_tool_explorer;
 pub mod llm_chat_tool_lookup;
 pub mod llm_chat_tool_match;
+pub mod llm_chat_tool_match_rounds;
 pub mod llm_chat_tool_meta;
 pub mod llm_chat_tool_meta_shift;
 pub mod llm_chat_tool_player;

@@ -3,7 +3,7 @@
 //! plus the app's post-game analysis of that player (board strength, level/items vs lobby, comp
 //! fit, missing units, carry items vs popular items, notes). The model gets only the id from the
 //! "Hỏi AI phân tích trận" button and gathers everything itself. Blocking (MetaTFT, HTTP cache).
-//! Augments are never part of the data.
+//! Augments are never part of the data. Round by round: `llm_chat_tool_match_rounds`.
 
 use crate::llm_chat_tool_player::resolve_player;
 use crate::llm_chat_tool_registry::{ChatTool, ToolContext};
@@ -12,7 +12,7 @@ use crate::match_detail::{LobbyPlayer, MatchDetail, fetch_match_detail};
 use crate::meta_snapshot::MetaSnapshot;
 use crate::player_coaching_analysis::match_meta_comp;
 use crate::player_history_insights::round_label;
-use crate::player_profile::{PlayerMatch, fetch_profile};
+use crate::player_profile::{PlayerMatch, PlayerProfile, fetch_profile};
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 
@@ -65,7 +65,7 @@ fn board_json(s: &MetaSnapshot, p: &LobbyPlayer, board_rank: Option<u8>) -> Valu
     })
 }
 
-fn detail_json(s: &MetaSnapshot, d: &MatchDetail, me: Option<usize>, lp_delta: Option<i32>) -> Value {
+fn detail_json(s: &MetaSnapshot, d: &MatchDetail, me: Option<usize>, lp_delta: Option<i32>, has_round_data: bool) -> Value {
     let analysed = me.map(|me| analyze_match(d, me, s));
     let analysis = analysed.as_ref().map(|a| {
         let row = a.my_row();
@@ -98,8 +98,37 @@ fn detail_json(s: &MetaSnapshot, d: &MatchDetail, me: Option<usize>, lp_delta: O
         "player_index_in_lobby": me,
         "player_analysis": analysis,
         "lobby_by_placement": d.players.iter().enumerate().map(|(i, p)| board_json(s, p, analysed.as_ref().map(|a| a.rows[i].board_rank))).collect::<Vec<_>>(),
-        "note": "Dữ liệu cuối trận (không có diễn biến từng vòng, không có lõi).",
+        "has_round_data": has_round_data,
+        "note": if has_round_data { "Đây là dữ liệu cuối trận (không có lõi). Diễn biến từng vòng: get_match_rounds." } else { "Dữ liệu cuối trận (không có diễn biến từng vòng, không có lõi)." },
     })
+}
+
+/// The match and player a tool call is about. The profile is missing when the player is unknown or
+/// MetaTFT has no page for them: the lobby is still readable.
+pub(crate) struct LocatedMatch {
+    match_id: String,
+    /// (server, Riot ID).
+    who: Option<(String, String)>,
+    profile: Option<PlayerProfile>,
+}
+
+impl LocatedMatch {
+    /// The match in the player's history (`None` when older than it).
+    pub(crate) fn listed(&self) -> Option<&PlayerMatch> {
+        self.profile.as_ref()?.matches.iter().find(|m| m.match_id.eq_ignore_ascii_case(&self.match_id))
+    }
+}
+
+/// Reads `match_id` / `player` / `region` and loads the player's profile (HTTP cache).
+pub(crate) fn locate_match(ctx: &ToolContext, args: &Value) -> Result<LocatedMatch> {
+    let match_id = args["match_id"].as_str().unwrap_or("").trim().to_uppercase();
+    anyhow::ensure!(valid_match_id(&match_id), "Mã trận không hợp lệ: cần dạng SERVER_SỐ, ví dụ VN2_1667872406");
+    let platform = match_id.split_once('_').map(|(p, _)| p.to_string()).unwrap_or_default();
+    let region = args["region"].as_str().filter(|r| !r.trim().is_empty()).map(str::to_string).unwrap_or(platform);
+    // The player is optional for the lobby: without a known Riot ID only the lobby is returned.
+    let who = resolve_player(&ctx.player, args["player"].as_str().unwrap_or("me"), Some(&region)).ok();
+    let profile = who.as_ref().and_then(|(region, riot_id)| fetch_profile(region, riot_id, &ctx.snapshot.set_name, false).ok());
+    Ok(LocatedMatch { match_id, who, profile })
 }
 
 pub struct GetMatchDetail;
@@ -123,27 +152,17 @@ impl ChatTool for GetMatchDetail {
     }
     fn run(&self, ctx: &ToolContext, args: &Value) -> Result<Value> {
         let s = &ctx.snapshot;
-        let match_id = args["match_id"].as_str().unwrap_or("").trim().to_uppercase();
-        anyhow::ensure!(valid_match_id(&match_id), "Mã trận không hợp lệ: cần dạng SERVER_SỐ, ví dụ VN2_1667872406");
-        let platform = match_id.split_once('_').map(|(p, _)| p.to_string()).unwrap_or_default();
-        let region = args["region"].as_str().filter(|r| !r.trim().is_empty()).map(str::to_string).unwrap_or(platform);
-        let player = args["player"].as_str().unwrap_or("me");
-        // The player is optional for the lobby: without a known Riot ID only the lobby is returned.
-        let who = resolve_player(&ctx.player, player, Some(&region)).ok();
-        let profile = who.as_ref().and_then(|(region, riot_id)| fetch_profile(region, riot_id, &s.set_name, false).ok());
-        let url = profile
-            .as_ref()
-            .and_then(|p| p.matches.iter().find(|m| m.match_id.eq_ignore_ascii_case(&match_id)).map(|m| m.detail_url.clone()))
-            .filter(|u| !u.is_empty())
-            .unwrap_or_else(|| format!("{MATCH_HOST}/{match_id}.json"));
+        let found = locate_match(ctx, args)?;
+        let listed = found.listed();
+        let match_id = &found.match_id;
+        let url = listed.map(|m| m.detail_url.clone()).filter(|u| !u.is_empty()).unwrap_or_else(|| format!("{MATCH_HOST}/{match_id}.json"));
         let detail = fetch_match_detail(&url, false).map_err(|e| anyhow!("Trận {match_id}: {e:#}"))?;
-        let me = match (&profile, &who) {
+        let me = match (&found.profile, &found.who) {
             (Some(p), _) => detail.player_index(&p.puuid, &p.riot_id),
             (None, Some((_, riot_id))) => detail.player_index("", riot_id),
             _ => None,
         };
-        let lp_delta = profile.as_ref().and_then(|p| p.matches.iter().find(|m| m.match_id.eq_ignore_ascii_case(&match_id))).and_then(|m| m.lp_delta);
-        Ok(detail_json(s, &detail, me, lp_delta))
+        Ok(detail_json(s, &detail, me, listed.and_then(|m| m.lp_delta), listed.is_some_and(|m| !m.timeline_url.is_empty())))
     }
 }
 
